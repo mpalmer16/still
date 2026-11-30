@@ -890,7 +890,7 @@ defmodule StillWeb.WritingLive do
     notebook = if entry, do: Writing.notebook(Writing.geography(entry).key)
 
     if notebook && Enum.any?(notebook.entries, &(&1.id == id)) do
-      params = Map.take(params, ~w(from notebook q earlier shown at written))
+      params = Map.take(params, ~w(from notebook q earlier shown at written aside))
 
       params =
         if params["from"] in ["find", "notebook"],
@@ -1190,7 +1190,7 @@ defmodule StillWeb.WritingLive do
          {:ok, _} <- Ecto.UUID.cast(id) do
       params =
         URI.decode_query(uri.query || "")
-        |> Map.take(~w(from notebook q earlier shown at written))
+        |> Map.take(~w(from notebook q earlier shown at written aside))
 
       query = URI.encode_query(params)
       uri.path <> if(query == "", do: "", else: "?" <> query)

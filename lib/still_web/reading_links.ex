@@ -3,7 +3,7 @@ defmodule StillWeb.ReadingLinks do
 
   alias Still.Writing.{Entry, ReadingPlace}
 
-  @reader_keys ["from", "notebook", "q", "earlier", "shown", "at", "version", "written"]
+  @reader_keys ["from", "notebook", "q", "earlier", "shown", "at", "version", "written", "aside"]
 
   def reader(entry_or_id, context \\ %{}) do
     id = id(entry_or_id)
@@ -83,6 +83,11 @@ defmodule StillWeb.ReadingLinks do
         params =
           if truthy?(context_value(context, "written")),
             do: Map.put(params, "written", "1"),
+            else: params
+
+        params =
+          if truthy?(context_value(context, "aside")),
+            do: Map.put(params, "aside", "1"),
             else: params
 
         "/pages?" <> URI.encode_query(params) <> "#results-#{safe_anchor(params["at"])}"

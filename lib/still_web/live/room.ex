@@ -26,6 +26,18 @@ defmodule StillWeb.Room do
      |> attach_hook(:room_events, :handle_event, &handle_event/3)}
   end
 
+  defp handle_event(
+         "set_aside_piece",
+         %{"marked" => marked},
+         %{assigns: %{entry: %Writing.Entry{} = entry}} = socket
+       )
+       when marked in ["true", "false"] do
+    case Writing.SetAside.set(entry, marked == "true") do
+      :ok -> {:halt, assign(socket, :set_aside_change, {entry.id, marked})}
+      {:error, message} -> {:halt, Phoenix.LiveView.put_flash(socket, :error, message)}
+    end
+  end
+
   defp handle_event("toggle_light", _params, socket) do
     opening = not socket.assigns.light_open
 

@@ -27,6 +27,33 @@ defmodule StillWeb.CoreComponents do
     """
   end
 
+  attr :entry, :any, required: true
+  attr :change, :any, default: nil
+
+  def set_aside_mark(assigns) do
+    marked? =
+      case assigns.change do
+        {id, marked} when id == assigns.entry.id -> marked == "true"
+        _ -> Still.Writing.SetAside.marked?(assigns.entry)
+      end
+
+    assigns = assign(assigns, :marked, marked?)
+
+    ~H"""
+    <button
+      id="set-aside-piece"
+      type="button"
+      class="quiet-link"
+      phx-click="set_aside_piece"
+      phx-value-marked={to_string(!@marked)}
+      aria-label="Set aside"
+      aria-pressed={to_string(@marked)}
+    >
+      {if @marked, do: "Remove from Set aside", else: "Set aside"}
+    </button>
+    """
+  end
+
   attr :marked, :boolean, required: true
   attr :piece_id, :string, required: true
   attr :submitted, :boolean, default: false

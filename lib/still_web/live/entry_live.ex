@@ -1321,6 +1321,7 @@ defmodule StillWeb.EntryLive do
             title_source={if @entry.title, do: "explicit", else: "first_line"}
             title_in_body={not is_nil(@entry.file_id)}
           />
+          <.set_aside_mark entry={@entry} change={assigns[:set_aside_change]} />
           <button
             :if={@wander_mode? && @submission_focus_supported?}
             id="keep-for-correspondence"

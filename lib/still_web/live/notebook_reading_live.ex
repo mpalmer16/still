@@ -403,6 +403,7 @@ defmodule StillWeb.NotebookReadingLive do
               submitted={@submitted}
             />
             <div class="reading-foot">
+              <.set_aside_mark :if={!@version} entry={@entry} change={assigns[:set_aside_change]} />
               <button
                 :if={
                   !@version && @location.available &&

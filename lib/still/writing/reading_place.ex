@@ -18,7 +18,7 @@ defmodule Still.Writing.ReadingPlace do
     query = Still.Writing.Search.query(value(params, "q") || "")
     version = valid_version(entry, value(params, "version"))
 
-    %{
+    context = %{
       "from" => from,
       "notebook" => notebook,
       "q" => query,
@@ -28,6 +28,8 @@ defmodule Still.Writing.ReadingPlace do
       "version" => version,
       "written" => boolean(value(params, "written"))
     }
+
+    if boolean(value(params, "aside")), do: Map.put(context, "aside", "1"), else: context
   end
 
   def remember(%Entry{} = entry, params_or_context \\ %{}) do
@@ -171,6 +173,7 @@ defmodule Still.Writing.ReadingPlace do
         "at" -> :at
         "version" -> :version
         "written" -> :written
+        "aside" -> :aside
       end
 
     Map.get(map, key, Map.get(map, atom_key))

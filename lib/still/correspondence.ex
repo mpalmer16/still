@@ -205,6 +205,21 @@ defmodule Still.Correspondence do
 
   def writing_status(_), do: %{focused: %{}, submitted: MapSet.new()}
 
+  def focus_entry(%{scope: scope} = location, %Still.Writing.Entry{
+        file_id: id,
+        collection_scope: scope
+      })
+      when is_binary(id),
+      do: set_focus(location, id, true)
+
+  def focus_entry(location, %Still.Writing.Entry{origin: "before", source_key: key} = entry)
+      when is_binary(key) and key != "" do
+    with {:ok, piece} <- Poems.from_historical(location, entry),
+         do: set_focus(location, piece.id, true)
+  end
+
+  def focus_entry(_, _), do: {:error, "Reopen this piece before marking it for Correspondence."}
+
   def set_focus(location, piece_id, marked?) when is_boolean(marked?) do
     with {:ok, %{scope: scope}} <- store(location),
          {:ok, _} <- Poems.get(location, piece_id) do

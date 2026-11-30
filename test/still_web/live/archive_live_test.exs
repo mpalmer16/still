@@ -24,6 +24,51 @@ defmodule StillWeb.ArchiveLiveTest do
            )
   end
 
+  @tag :tmp_dir
+  test "Set aside follows a notebook piece through saves and can mark it for Correspondence", %{
+    conn: conn,
+    tmp_dir: root
+  } do
+    {:ok, _} = Storage.set_folder(root)
+    location = Storage.collection_location()
+
+    {:ok, _} =
+      Writing.create_folder_notebook(%{
+        "key" => "Field book",
+        "label" => "Field book",
+        "relative_path" => "Field book"
+      })
+
+    File.mkdir_p!(Path.join(root, "Field book"))
+    File.write!(Path.join(root, "Field book/1.txt"), "Set aside these words")
+    {:ok, [piece]} = Still.Poems.list(location)
+
+    {:ok, other} =
+      Still.Poems.save(location, Still.Poems.new(location), %{body: "Leave these words here"})
+
+    {:ok, reader, _} = live(conn, ~p"/notebooks/read/#{piece.entry_id}")
+    render_click(element(reader, "#set-aside-piece"))
+    assert has_element?(reader, "#set-aside-piece[aria-pressed=true]")
+    refute Map.get(Still.Correspondence.writing_status(location).focused, piece.id, false)
+
+    {:ok, saved} = Still.Poems.save(location, piece, %{body: "Set aside these revised words"})
+    {:ok, aside, _} = live(conn, ~p"/pages?aside=1")
+    assert has_element?(aside, ".entry-row", "Set aside these revised words")
+    refute has_element?(aside, ".entry-row", other.body)
+    render_click(element(aside, "button[phx-click=mark_set_aside_for_correspondence]"))
+    assert Still.Correspondence.writing_status(location).focused[saved.id]
+    assert has_element?(aside, ".entry-row", "Set aside these revised words")
+    {:ok, returned, _} = live(conn, ~p"/notebooks/read/#{piece.entry_id}?from=find&aside=1")
+    assert has_element?(returned, "a[href*='aside=1']", "Back to results")
+    render_click(element(returned, "#set-aside-piece"))
+    {:ok, empty, _} = live(conn, ~p"/pages?aside=1")
+    refute has_element?(empty, ".entry-row")
+    assert Still.Correspondence.writing_status(location).focused[saved.id]
+    {:ok, wander, _} = live(conn, ~p"/w/#{piece.entry_id}")
+    render_click(element(wander, "#set-aside-piece"))
+    assert has_element?(wander, "#set-aside-piece[aria-pressed=true]")
+  end
+
   test "Find shows notebook provenance for current and earlier matches, with a fallback", %{
     conn: conn
   } do

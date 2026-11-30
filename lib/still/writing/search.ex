@@ -58,6 +58,9 @@ defmodule Still.Writing.Search do
           |> Repo.all(),
         else: ordered |> Repo.all()
 
+    entries =
+      if opts[:scope] == :set_aside, do: Still.Writing.SetAside.keep_only(entries), else: entries
+
     entries = stable_file_order(entries)
 
     entries
