@@ -340,7 +340,7 @@
 #calendar-import .corr-import-example :is(td, th) { padding: 9px; border-bottom: 1px solid var(--corr-rule); text-align: left; vertical-align: top; }
 
 @media (min-width: 930px) {
-  .corr-calendar-layout { grid-template-rows: clamp(540px, calc(100dvh - 286px), 770px); }
+  .corr-calendar-layout { grid-template-rows: max(540px, calc(100dvh - 286px)); }
   .corr-calendar-day-events a:only-child {
     display: -webkit-box;
     -webkit-line-clamp: 2;

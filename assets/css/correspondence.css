@@ -32,7 +32,7 @@
   --corr-funding-mark: var(--corr-gold);
   --corr-radius: 16px;
   --corr-control-radius: 9px;
-  width: min(1512px, calc(100% - 2 * clamp(18px, 3.6vw, 64px)));
+  width: calc(100% - 2 * clamp(18px, 3.6vw, 64px));
   min-height: calc(100vh - 48px);
   margin-inline: auto;
   color: var(--corr-ink);
