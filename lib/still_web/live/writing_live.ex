@@ -109,6 +109,7 @@ defmodule StillWeb.WritingLive do
              piece_find_query: "",
              piece_find_target_line: nil,
              submission_focus: Map.get(status.focused, piece.id, false),
+             packet_placements: Map.get(status.placements, piece.id, []),
              submitted: MapSet.member?(status.submitted, piece.id),
              draft: words(piece),
              location: location,
@@ -1030,7 +1031,10 @@ defmodule StillWeb.WritingLive do
     status = Correspondence.writing_status(socket.assigns.location)
 
     {:noreply,
-     assign(socket, submission_focus: Map.get(status.focused, socket.assigns.piece.id, false))}
+     assign(socket,
+       submission_focus: Map.get(status.focused, socket.assigns.piece.id, false),
+       packet_placements: Map.get(status.placements, socket.assigns.piece.id, [])
+     )}
   end
 
   def handle_info({:refresh_linked_poems, id}, socket) do
@@ -1764,6 +1768,7 @@ defmodule StillWeb.WritingLive do
           marked={@submission_focus}
           piece_id={@piece.id}
           submitted={@submitted}
+          placements={@packet_placements}
         />
         <p :if={!@location.configured} id="file-local-only" class="file-note file-storage-note">
           This page is kept only in this browser or Mac profile.
@@ -2133,7 +2138,12 @@ defmodule StillWeb.WritingLive do
         </div>
         <StillWeb.Echoes.field :if={@listening_line} fragments={@gravity_field} responsive />
         <p :if={@piece.body == ""} id="file-empty" class="file-note">An empty page, kept here.</p>
-        <.submission_mark marked={@submission_focus} piece_id={@piece.id} submitted={@submitted} />
+        <.submission_mark
+          marked={@submission_focus}
+          piece_id={@piece.id}
+          submitted={@submitted}
+          placements={@packet_placements}
+        />
         <div class="file-reading-actions">
           <button
             :if={@location.available && Still.Correspondence.ReaderPackets.supported?(@piece)}

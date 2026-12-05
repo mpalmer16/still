@@ -218,7 +218,13 @@ defmodule StillWeb.CorrespondenceDirectories do
                 Any destination
               </option><option value="chosen" selected={@packets.filters["destination"] == "chosen"}>
                 Chosen
-              </option><option
+              </option><option value="journal" selected={@packets.filters["destination"] == "journal"}>
+                Journals
+              </option>
+              <option value="funding" selected={@packets.filters["destination"] == "funding"}>
+                Funding
+              </option>
+              <option
                 value="unchosen"
                 selected={@packets.filters["destination"] == "unchosen"}
               >

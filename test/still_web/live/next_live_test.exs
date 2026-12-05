@@ -38,6 +38,30 @@ defmodule StillWeb.NextLiveTest do
     assert task.due_on == nil
   end
 
+  test "dashboard links open Next items, including undated ones", %{
+    conn: conn,
+    location: location
+  } do
+    {:ok, item} = Next.save(location, %{"title" => "Call the printer"})
+    {:ok, finished} = Next.save(location, %{"title" => "Finished task"})
+    {:ok, _} = Next.set_status(location, finished, :done)
+
+    {:ok, dashboard, _} = live(conn, ~p"/correspondence")
+    path = ~p"/correspondence/next?#{%{edit: item.id}}"
+
+    assert has_element?(
+             dashboard,
+             "section[aria-labelledby=home-next-heading] a[href='#{path}']",
+             "Call the printer"
+           )
+
+    refute has_element?(
+             dashboard,
+             "section[aria-labelledby=home-next-heading] a",
+             "Finished task"
+           )
+  end
+
   test "an item can be planned for today, completed, and reopened from history", %{
     conn: conn,
     location: location

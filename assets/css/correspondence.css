@@ -53,6 +53,10 @@
 .correspondence-room :is(button,a,summary) { touch-action: manipulation; }
 .correspondence-room button { cursor: pointer; }
 .corr-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: var(--corr-bg);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -81,12 +85,16 @@
 }
 .corr-header nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .corr-header nav a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   padding: 8px clamp(9px, 1.05vw, 15px);
   border-radius: 9px;
   color: var(--corr-muted);
   font-size: 13px;
   font-weight: 550;
 }
+.corr-nav-count { color: var(--corr-accent); font-size: 12px; font-variant-numeric: tabular-nums; }
 .corr-header nav a:hover { background: var(--corr-panel-raised); color: var(--corr-ink); }
 .corr-header nav a.active { background: var(--corr-accent-wash); color: var(--corr-accent); }
 .corr-header-actions { display: flex; align-items: center; justify-self: end; gap: 12px; }

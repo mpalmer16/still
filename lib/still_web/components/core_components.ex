@@ -58,6 +58,7 @@ defmodule StillWeb.CoreComponents do
   attr :piece_id, :string, required: true
   attr :submitted, :boolean, default: false
   attr :show_link, :boolean, default: true
+  attr :placements, :list, default: []
 
   def submission_mark(assigns) do
     ~H"""
@@ -71,14 +72,42 @@ defmodule StillWeb.CoreComponents do
       >
         {if @marked, do: "Marked for Correspondence", else: "Mark for Correspondence"}
       </button>
+      <.packet_placements placements={@placements} />
       <.link
-        :if={@show_link && (@marked || @submitted)}
+        :if={@show_link && @placements == [] && (@marked || @submitted)}
         navigate={"/correspondence/writing/#{@piece_id}"}
         class="quiet-link"
       >
         {if @submitted, do: "Submission history", else: "Open in Correspondence"}
       </.link>
     </div>
+    """
+  end
+
+  attr :placements, :list, required: true
+
+  def packet_placements(assigns) do
+    ~H"""
+    <details :if={@placements != []} class="reading-packet-status">
+      <summary class="quiet-link">
+        {case @placements do
+          [placement] ->
+            placement.status <> " · " <> placement.destination
+
+          placements ->
+            "#{length(placements)} packets · " <>
+              (placements |> Enum.map(& &1.status) |> Enum.uniq() |> Enum.join(", "))
+        end}
+      </summary>
+      <ul>
+        <li :for={placement <- @placements}>
+          <.link navigate={"/correspondence/packets/#{placement.id}"}>
+            {placement.title || "Untitled packet"}
+          </.link>
+          <span> · {placement.destination} · {placement.status}</span>
+        </li>
+      </ul>
+    </details>
     """
   end
 

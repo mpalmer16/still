@@ -191,9 +191,7 @@ defmodule StillWeb.CorrespondenceFunding do
                 </p>
               </td>
               <td class="funding-row-actions">
-                <.link navigate={
-                  ~p"/correspondence/funding/applications/new/#{field(opportunity, :id)}"
-                }>Prepare application</.link>
+                <.link patch={~p"/correspondence/packets/new?#{%{funding: field(opportunity, :id)}}"}>Prepare packet</.link>
                 <a
                   :if={safe_url(field(opportunity, :application_url))}
                   href={field(opportunity, :application_url)}
@@ -296,10 +294,7 @@ defmodule StillWeb.CorrespondenceFunding do
         patch={~p"/correspondence/funding"}
         aria-current={if @current == :opportunities, do: "page"}
       >Opportunities</.link>
-      <.link
-        patch={~p"/correspondence/funding/applications"}
-        aria-current={if @current == :applications, do: "page"}
-      >Applications</.link>
+      <.link patch={~p"/correspondence/packets?#{%{destination: "funding"}}"}>Funding packets</.link>
     </nav>
     """
   end
@@ -308,6 +303,7 @@ defmodule StillWeb.CorrespondenceFunding do
   defp application_date(value), do: date_text(value)
 
   attr :applications, :list, default: []
+  attr :packets, :list, default: []
   attr :opportunity, :map, default: nil
   attr :form, :map, required: true
   attr :today, :any, required: true
@@ -341,8 +337,13 @@ defmodule StillWeb.CorrespondenceFunding do
         id="funding-opportunity-applications"
         aria-labelledby="funding-applications-heading"
       >
-        <h2 id="funding-applications-heading">Applications</h2>
-        <.link navigate={~p"/correspondence/funding/applications/new/#{@opportunity.id}"}>Prepare application</.link>
+        <h2 id="funding-applications-heading">Packets</h2>
+        <.link patch={~p"/correspondence/packets/new?#{%{funding: @opportunity.id}}"}>Prepare packet</.link>
+        <ul :if={@packets != []}>
+          <li :for={packet <- @packets}>
+            <.link navigate={~p"/correspondence/packets/#{packet.id}"}>{packet.title}</.link>
+          </li>
+        </ul>
         <ul :if={@applications != []}>
           <li :for={application <- @applications}>
             <.link navigate={~p"/correspondence/funding/applications/#{application["id"]}"}>

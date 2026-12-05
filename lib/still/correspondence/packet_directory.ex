@@ -22,6 +22,7 @@ defmodule Still.Correspondence.PacketDirectory do
         %{
           packet: packet,
           destination: destination,
+          destination_type: destination_type(packet),
           destination_name: get(packet, :journal_name) || get(destination, :name) || "Not chosen",
           pieces:
             Enum.map(ids, &(Map.get(snapshot_by_id, &1) || Map.get(works, &1)))
@@ -56,8 +57,19 @@ defmodule Still.Correspondence.PacketDirectory do
   defp matches?(row, f),
     do:
       (f.status == "all" or get(row.packet, :status) == f.status) and
-        (f.destination == "all" or (f.destination == "chosen" and not is_nil(row.destination)) or
-           (f.destination == "unchosen" and is_nil(row.destination))) and search?(row, f.q)
+        destination_matches?(row.destination_type, f.destination) and search?(row, f.q)
+
+  defp destination_type(packet) do
+    cond do
+      get(packet, :funding_id) -> "funding"
+      get(packet, :journal_id) -> "journal"
+      true -> "unchosen"
+    end
+  end
+
+  defp destination_matches?(_, "all"), do: true
+  defp destination_matches?(type, "chosen"), do: type != "unchosen"
+  defp destination_matches?(type, filter), do: type == filter
 
   defp search?(_row, ""), do: true
 
@@ -111,7 +123,7 @@ defmodule Still.Correspondence.PacketDirectory do
     %{
       q: query(get(p, :q)),
       status: enum(get(p, :status), @statuses, "all"),
-      destination: enum(get(p, :destination), ~w(all chosen unchosen), "all"),
+      destination: enum(get(p, :destination), ~w(all chosen unchosen journal funding), "all"),
       sort: enum(get(p, :sort), @sorts, "recent"),
       direction: enum(get(p, :direction), ~w(asc desc), "desc"),
       page: positive(get(p, :page), 1)

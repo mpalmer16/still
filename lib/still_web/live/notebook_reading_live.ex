@@ -91,6 +91,7 @@ defmodule StillWeb.NotebookReadingLive do
              entry: entry,
              location: location,
              submission_focus: Map.get(status.focused, entry.file_id, false),
+             packet_placements: Map.get(status.placements, entry.file_id, []),
              submitted: MapSet.member?(status.submitted, entry.file_id),
              version: version,
              version_missing: not is_nil(params["version"]) and is_nil(version),
@@ -235,7 +236,8 @@ defmodule StillWeb.NotebookReadingLive do
 
     {:noreply,
      assign(socket,
-       submission_focus: Map.get(status.focused, socket.assigns.entry.file_id, false)
+       submission_focus: Map.get(status.focused, socket.assigns.entry.file_id, false),
+       packet_placements: Map.get(status.placements, socket.assigns.entry.file_id, [])
      )}
   end
 
@@ -401,6 +403,7 @@ defmodule StillWeb.NotebookReadingLive do
               marked={@submission_focus}
               piece_id={@entry.file_id}
               submitted={@submitted}
+              placements={@packet_placements}
             />
             <div class="reading-foot">
               <.set_aside_mark :if={!@version} entry={@entry} change={assigns[:set_aside_change]} />

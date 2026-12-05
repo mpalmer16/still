@@ -25,6 +25,7 @@ defmodule StillWeb.EntryLive do
      |> assign(:wander_mode?, false)
      |> assign(:submission_focus_supported?, false)
      |> assign(:submission_focus, false)
+     |> assign(:packet_placements, [])
      |> assign(:reading_scope, nil)
      |> assign(:reading_context, %{})
      |> assign(:reader_return, nil)
@@ -95,7 +96,7 @@ defmodule StillWeb.EntryLive do
 
         location = Storage.collection_location()
 
-        {focus_supported?, submission_focus} =
+        {focus_supported?, submission_focus, placements} =
           submission_focus_state(location, entry, version)
 
         {:noreply,
@@ -104,6 +105,7 @@ defmodule StillWeb.EntryLive do
          |> assign(:wander_mode?, not focused)
          |> assign(:submission_focus_supported?, focus_supported?)
          |> assign(:submission_focus, submission_focus)
+         |> assign(:packet_placements, placements)
          |> assign(:reading_scope, location.scope)
          |> assign(:reading_location, location)
          |> assign(
@@ -540,14 +542,14 @@ defmodule StillWeb.EntryLive do
 
   @impl true
   def handle_info(:reader_packet_added, socket) do
-    {_, marked?} =
+    {_, marked?, placements} =
       submission_focus_state(
         socket.assigns.reading_location,
         socket.assigns.entry,
         socket.assigns.historical_version
       )
 
-    {:noreply, assign(socket, submission_focus: marked?)}
+    {:noreply, assign(socket, submission_focus: marked?, packet_placements: placements)}
   end
 
   def handle_info({:settle_before, id, body}, socket) do
@@ -1330,6 +1332,10 @@ defmodule StillWeb.EntryLive do
             phx-click="toggle_wander_submission_focus"
             aria-pressed={to_string(@submission_focus)}
           >{if @submission_focus, do: "Kept for Correspondence", else: "Keep for Correspondence"}</button>
+          <.packet_placements
+            :if={@wander_mode? && @submission_focus_supported?}
+            placements={@packet_placements}
+          />
           <button
             :if={@reading_location.available && Still.Correspondence.ReaderPackets.supported?(@entry)}
             id="add-to-packet-bottom"
@@ -1529,11 +1535,11 @@ defmodule StillWeb.EntryLive do
   end
 
   defp submission_focus_state(_location, _entry, version) when not is_nil(version),
-    do: {false, false}
+    do: {false, false, []}
 
   defp submission_focus_state(%{available: true} = location, %{file_id: file_id}, _version)
        when is_binary(file_id) do
-    {true, Map.get(Correspondence.writing_status(location).focused, file_id, false)}
+    reading_correspondence_status(location, file_id)
   end
 
   defp submission_focus_state(
@@ -1544,17 +1550,22 @@ defmodule StillWeb.EntryLive do
        when is_binary(source_key) and source_key != "" do
     case Poems.saved_from_historical(location, entry) do
       {:ok, nil} ->
-        {true, false}
+        {true, false, []}
 
       {:ok, piece} ->
-        {true, Map.get(Correspondence.writing_status(location).focused, piece.id, false)}
+        reading_correspondence_status(location, piece.id)
 
       {:error, _message} ->
-        {false, false}
+        {false, false, []}
     end
   end
 
-  defp submission_focus_state(_location, _entry, _version), do: {false, false}
+  defp submission_focus_state(_location, _entry, _version), do: {false, false, []}
+
+  defp reading_correspondence_status(location, id) do
+    status = Correspondence.writing_status(location)
+    {true, Map.get(status.focused, id, false), Map.get(status.placements, id, [])}
+  end
 
   attr :entry, :any, required: true
   attr :context, :map, required: true

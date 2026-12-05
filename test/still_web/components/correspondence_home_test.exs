@@ -5,22 +5,18 @@ defmodule StillWeb.CorrespondenceHomeTest do
 
   alias StillWeb.CorrespondenceHome
 
-  test "empty dashboard gives collection access and a clear start" do
+  test "empty dashboard shows activity sections without a second toolbar" do
     html = render_home(%{pieces: [], journals: [], packets: []})
 
     assert html =~ ~s(id="correspondence-home")
-    assert html =~ ~s(id="home-heading">Correspondence</h1>)
+    assert html =~ ~s(id="home-heading" class="sr-only">Correspondence</h1>)
     assert html =~ "Preparing"
     assert html =~ "Awaiting replies"
     assert html =~ "Recent responses"
     assert html =~ "No packets are being prepared."
     assert html =~ "Nothing is awaiting a reply just now."
     assert html =~ "Recorded responses will appear here."
-    assert html =~ ~s(href="/correspondence/packets/new")
-    assert length(Regex.scan(~r/<strong[^>]*>0<\/strong>/, html)) == 3
-    assert html =~ "Works"
-    assert html =~ "Places"
-    assert html =~ "Packets"
+    refute html =~ ~s(href="/correspondence/packets/new")
     refute html =~ "On the desk"
     refute html =~ "editorial-desk"
   end

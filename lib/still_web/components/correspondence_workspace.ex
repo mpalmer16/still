@@ -54,6 +54,7 @@ defmodule StillWeb.CorrespondenceWorkspace do
   attr :appearance_light?, :boolean, required: true
   attr :appearance_color, :string, required: true
   attr :live_action, :atom, default: nil
+  attr :counts, :map, default: %{}
   attr :places_path, :string, default: nil
   attr :funding_section?, :boolean, default: false
   attr :active_next?, :boolean, default: false
@@ -96,7 +97,10 @@ defmodule StillWeb.CorrespondenceWorkspace do
               navigate={if @nav_mode == :navigate, do: ~p"/correspondence/writing"}
               aria-current={if @live_action in [:collection, :piece], do: "page"}
               class={if @live_action in [:collection, :piece], do: "active", else: nil}
-            >Works</.link>
+            >Works<strong
+              :if={is_integer(@counts[:works])}
+              class="corr-nav-count"
+            >{@counts[:works]}</strong></.link>
             <.link
               patch={if @nav_mode == :patch, do: @places_path || ~p"/correspondence/journals"}
               navigate={if @nav_mode == :navigate, do: @places_path || ~p"/correspondence/journals"}
@@ -108,19 +112,29 @@ defmodule StillWeb.CorrespondenceWorkspace do
                   do: "active",
                   else: nil
               }
-            >Places</.link>
+            >Places<strong
+              :if={is_integer(@counts[:places])}
+              class="corr-nav-count"
+            >{@counts[:places]}</strong></.link>
             <.link
               patch={if @nav_mode == :patch, do: ~p"/correspondence/funding"}
               navigate={if @nav_mode == :navigate, do: ~p"/correspondence/funding"}
               aria-current={if @funding_section?, do: "page"}
               class={if @funding_section?, do: "active", else: nil}
-            >Funding</.link>
+            >Funding<strong
+              :if={is_integer(@counts[:funding])}
+              class="corr-nav-count"
+              title="Saved funding opportunities"
+            >{@counts[:funding]}</strong></.link>
             <.link
               patch={if @nav_mode == :patch, do: ~p"/correspondence/packets"}
               navigate={if @nav_mode == :navigate, do: ~p"/correspondence/packets"}
               aria-current={if @live_action in [:packets, :packet, :new_packet], do: "page"}
               class={if @live_action in [:packets, :packet, :new_packet], do: "active", else: nil}
-            >Packets</.link>
+            >Packets<strong
+              :if={is_integer(@counts[:packets])}
+              class="corr-nav-count"
+            >{@counts[:packets]}</strong></.link>
             <.link
               patch={if @nav_mode == :patch, do: ~p"/correspondence/calendar"}
               navigate={if @nav_mode == :navigate, do: ~p"/correspondence/calendar"}

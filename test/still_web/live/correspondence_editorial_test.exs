@@ -26,10 +26,17 @@ defmodule StillWeb.CorrespondenceEditorialTest do
     {:ok, home, _} = live(conn, "/correspondence")
     assert has_element?(home, "#correspondence-home")
     assert has_element?(home, "h1#home-heading", "Correspondence")
-    assert has_element?(home, ".corr-home-overview", "Works")
-    assert has_element?(home, ".corr-home-overview", "Places")
-    assert has_element?(home, ".corr-home-overview", "Packets")
-    assert has_element?(home, "a[href='/correspondence/packets/new']", "Prepare a packet")
+
+    for path <- [
+          "/correspondence/writing",
+          "/correspondence/journals",
+          "/correspondence/funding",
+          "/correspondence/packets"
+        ] do
+      assert has_element?(home, ".corr-header nav a[href='#{path}'] .corr-nav-count", "0")
+    end
+
+    refute has_element?(home, "#correspondence-home a[href='/correspondence/packets/new']")
     refute has_element?(home, "#on-the-desk")
     refute has_element?(home, ".corr-hero")
     refute render(home) =~ "A wider world for the words."
@@ -45,7 +52,8 @@ defmodule StillWeb.CorrespondenceEditorialTest do
     {:ok, writing, _} = live(conn, "/correspondence/writing")
     assert has_element?(writing, "#works-directory")
     assert has_element?(writing, "#works-filters input[name='works[q]']")
-    assert has_element?(home, "a[href='/correspondence/packets/new']")
+    {:ok, packets, _} = live(conn, "/correspondence/packets")
+    assert has_element?(packets, "a[href='/correspondence/packets/new']", "Prepare a packet")
   end
 
   test "a small collection connects a manuscript to its current text, history, and place", %{

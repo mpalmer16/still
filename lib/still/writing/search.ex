@@ -9,7 +9,7 @@ defmodule Still.Writing.Search do
 
   def terms(value) do
     value = value |> query() |> fold()
-    words = Regex.scan(~r/[\p{L}\p{N}]+/u, value) |> List.flatten() |> Enum.uniq()
+    words = value |> words() |> Enum.uniq()
     if words == [] && value != "", do: [value], else: words
   end
 
@@ -67,20 +67,44 @@ defmodule Still.Writing.Search do
     |> Stream.flat_map(fn entry ->
       versions = if earlier?, do: Enum.uniq_by(entry.versions, &{&1.title, &1.body}), else: []
 
-      current =
-        if matches_terms?(entry, query_terms),
-          do: [result(entry, nil, query, query_terms)],
-          else: []
-
-      current ++
-        for version <- versions,
-            {version.title, version.body} != {entry.title, entry.body},
-            matches_terms?(version, query_terms),
-            do: result(entry, version, query, query_terms)
+      [nil | versions]
+      |> Enum.reject(fn
+        nil -> false
+        version -> {version.title, version.body} == {entry.title, entry.body}
+      end)
+      |> Enum.filter(&matches_terms?(&1 || entry, query_terms))
+      |> Enum.map(&{entry, &1})
     end)
+    |> rank_find(query)
     |> Stream.drop(offset)
     |> Enum.take(limit)
+    |> Enum.map(fn {entry, version} -> result(entry, version, query, query_terms) end)
   end
+
+  defp rank_find(results, ""), do: results
+
+  defp rank_find(results, query) do
+    query_words = query |> fold() |> words()
+    phrase = " " <> Enum.join(query_words, " ") <> " "
+
+    if query_words == [] do
+      results
+    else
+      Enum.sort_by(results, fn {entry, version} ->
+        title_words = entry |> result_title(version) |> fold() |> words()
+        title = " " <> Enum.join(title_words, " ") <> " "
+
+        cond do
+          title_words == query_words -> 0
+          String.contains?(title, phrase) -> 1
+          Enum.all?(query_words, &(&1 in title_words)) -> 2
+          true -> 3
+        end
+      end)
+    end
+  end
+
+  defp words(text), do: Regex.scan(~r/[\p{L}\p{N}]+/u, text) |> List.flatten()
 
   def matches?(words, query) do
     matches_terms?(words, terms(query))
@@ -132,11 +156,7 @@ defmodule Still.Writing.Search do
       id: if(version, do: "version-#{version.id}", else: "current-#{entry.id}"),
       entry: entry,
       version: version,
-      title:
-        if(is_nil(version) && entry.file_id,
-          do: Still.Writing.opening(entry),
-          else: words.title || opening(words.body)
-        ),
+      title: result_title(entry, version),
       excerpt:
         if(query == "" && is_nil(words.title) && is_nil(entry.file_id),
           do: continuation(words.body),
@@ -144,6 +164,13 @@ defmodule Still.Writing.Search do
         ),
       line: passage.line
     }
+  end
+
+  defp result_title(entry, nil) when not is_nil(entry.file_id), do: Still.Writing.opening(entry)
+
+  defp result_title(entry, version) do
+    words = version || entry
+    words.title || opening(words.body)
   end
 
   defp continuation(body) do

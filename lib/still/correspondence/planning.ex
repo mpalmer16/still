@@ -29,7 +29,15 @@ defmodule Still.Correspondence.Planning do
 
     application_rows = Enum.map(applications, &application_row(&1, funding_by_id))
     applications_by_id = Map.new(application_rows, &{&1.id, &1})
-    attempted = MapSet.new(applications, & &1["opportunity_id"])
+
+    attempted =
+      overview.packets
+      |> Enum.reduce(MapSet.new(applications, & &1["opportunity_id"]), fn packet, ids ->
+        case Map.get(packet, :funding_id) do
+          nil -> ids
+          id -> MapSet.put(ids, id)
+        end
+      end)
 
     tasks =
       for %{status: :open, target: %{type: type, id: id}} = task <- tasks,
@@ -56,7 +64,12 @@ defmodule Still.Correspondence.Planning do
           not MapSet.member?(draft_journal_ids, journal.id),
           do: journal_row(journal, today)
 
-    draft_rows = Enum.map(drafts, &draft_row(&1, Map.get(journals, &1.journal_id), today))
+    draft_rows =
+      Enum.map(
+        drafts,
+        &draft_row(&1, journals[&1.journal_id], funding_by_id[Map.get(&1, :funding_id)], today)
+      )
+
     application_drafts = Enum.filter(application_rows, &(&1.status == "preparing"))
     awaiting_funding = Enum.filter(application_rows, &(&1.status == "submitted"))
     rows = tasks ++ draft_rows ++ application_drafts ++ funding_rows ++ journal_rows
@@ -80,6 +93,7 @@ defmodule Still.Correspondence.Planning do
       Enum.split_with(upcoming, &(&1.action_on && Date.compare(&1.action_on, immediate) != :gt))
 
     %{
+      funding_count: length(funding),
       now: now,
       near: near,
       later: later,
@@ -128,13 +142,18 @@ defmodule Still.Correspondence.Planning do
     |> Map.put(:status, application["status"])
   end
 
-  defp draft_row(packet, journal, today) do
-    details = if journal, do: journal_row(journal, today)
+  defp draft_row(packet, journal, funding, today) do
+    details =
+      cond do
+        journal -> journal_row(journal, today)
+        funding -> funding_row(funding, today)
+        true -> nil
+      end
 
     row("packet", packet.id, packet.title || "Untitled packet",
       opens: details && details.opens,
       closes: details && details.closes,
-      context: if(journal, do: journal.name, else: "No destination chosen"),
+      context: if(details, do: details.title, else: "No destination chosen"),
       facts: ["Packet in preparation" | if(details, do: details.facts, else: [])],
       commitment?: true
     )

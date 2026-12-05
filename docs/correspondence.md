@@ -313,31 +313,22 @@ saved reading dates. Journals kept nearby appear in the planning horizon. Use
 An anticipated funding window is displayed
 as wording, with confirmed dates still coming from the published date fields.
 
-### Funding applications
+### Funding packets
 
-Choose **Prepare application** on an opportunity row to start a draft. Switch
-from **Opportunities** to **Applications** to see drafts, submissions, decisions,
-and awards together. Use **Submitted** for a list of everything you sent,
-including completed applications.
+Choose **Prepare packet** on a funding opportunity, or choose that opportunity as
+the destination in **Packets**. The same packet can hold an ordered work sample,
+a cover letter, application answers, and private notes. A funding packet can
+also record an application without a work sample. **Mark as sent** preserves the
+submitted materials and optional confirmation. Use **Record reply** to keep the
+decision and any award details with the submission.
 
-Start with an empty draft or add the editable requirements from a project grant,
-writing fellowship, or residency template. Add a requirement
-for each answer or material, select saved writings for the work sample, and
-arrange them in submission order. Use **Add to Next** on the saved application
-for steps you want to schedule. Drafts appear in **Work on now**. You can set a
-draft aside and resume it from the opportunity later.
+Filter **Packets** by **Funding** to see drafts and history. Open a funding record
+to see its related packets. Open **Next** items appear on the dashboard, with
+planned and due dates when you have entered them.
 
-Save the draft and choose **Review materials** to check the answers and work
-sample. Copy the text you need for the funder's own application form. After
-sending it, choose **Mark submitted** to preserve the reviewed materials and
-record the submission date and any confirmation. If the selected writing
-changes during review, reopen the review before confirming. For an older
-application with missing materials, choose the partial record option.
-
-Correspondence Home lists funding applications awaiting a decision. Open one
-to record its outcome, date, any amount awarded, and the response. **Copy to new
-application** starts a separate draft for the same opportunity or a later cycle,
-using the saved answers and links to the current writing.
+While reading on the Still side, expand the packet status beside the
+Correspondence mark to see each packet, its destination, and its current status.
+You can still add a piece to another packet.
 
 ### Funding JSON import
 

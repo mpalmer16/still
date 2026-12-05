@@ -25,6 +25,17 @@ defmodule Still.SearchTest do
     assert Writing.get_entry!(piece.id) == piece
   end
 
+  test "Find ranks exact and phrase title matches above body matches before paging" do
+    {:ok, exact} = Writing.save_entry(nil, "A white field", title: "On:Winter:")
+    {:ok, phrase} = Writing.save_entry(nil, "Snow", title: "Notes on winter")
+    {:ok, body} = Writing.save_entry(nil, "Reflections on winter", title: "Field notes")
+
+    assert [first, second, third] = Writing.find_entries(query: "on winter")
+    assert [first.entry.id, second.entry.id, third.entry.id] == [exact.id, phrase.id, body.id]
+    assert [^first] = Writing.find_entry_window(query: "ON WINTER", limit: 1)
+    assert [^second] = Writing.find_entry_window(query: "on winter", offset: 1, limit: 1)
+  end
+
   test "symbols remain literal and cannot become a wildcard" do
     {:ok, percent} = Writing.save_entry(nil, "100% is an impossible promise")
     {:ok, _} = Writing.save_entry(nil, "Another promise")

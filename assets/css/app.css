@@ -819,7 +819,12 @@ html[data-still-writing-focus] .site-frame:has(.file-now):not(:has([role="alert"
 :is(.still-form-panel, .file-writing-details) textarea { resize: vertical; }
 .file-writing-details p { margin: 6px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .file-writing-details input[readonly], .file-writing-details select:disabled { color: var(--muted); }
-.submission-focus { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; }
+.submission-focus { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; margin-top: 14px; }
+.reading-foot:has(.reading-packet-status) { align-items: flex-start; }
+.reading-packet-status > summary { display: list-item; align-content: center; min-height: 44px; padding-block: 4px; cursor: pointer; }
+.reading-packet-status > ul { margin: 4px 0 10px; padding-inline-start: 18px; color: var(--muted); font-size: 12px; }
+.reading-packet-status li { padding-block: 4px; }
+.reading-packet-status a { color: var(--ink); }
 .submission-focus [aria-pressed="true"], .submission-indicator { color: var(--warm); }
 .submission-indicator { display: block; margin-top: 6px; font-size: 11px; }
 @media (max-width: 540px) {

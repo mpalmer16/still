@@ -8,6 +8,7 @@ defmodule StillWeb.CorrespondenceHome do
   attr :overview, :map, required: true
   attr :desk, :map, default: %{}
   attr :icons, :map, default: %{}
+  attr :tasks, :list, default: []
   attr :upcoming_events, :list, default: []
   attr :events_problem, :string, default: nil
 
@@ -26,177 +27,168 @@ defmodule StillWeb.CorrespondenceHome do
       |> assign(:preparing_packets, preparing)
       |> assign(:awaiting_packets, awaiting)
       |> assign(:recent_responses, responses)
-      |> assign(:packet_count, length(packets))
       |> assign(:upcoming_events, Enum.take(assigns.upcoming_events || [], 4))
 
     ~H"""
     <section id="correspondence-home" class="corr-home" aria-labelledby="home-heading">
-      <header class="corr-home-header">
-        <div class="corr-home-heading-copy">
-          <h1 id="home-heading">Correspondence</h1>
-          <.link
-            patch={~p"/correspondence/packets/new"}
-            class="corr-button corr-button-primary corr-home-primary-action"
-          >Prepare a packet <span aria-hidden="true">↗</span></.link>
-        </div>
-        <div class="corr-home-postmark" aria-hidden="true">
-          <span class="corr-home-envelope"></span>
-        </div>
-      </header>
-
-      <nav class="corr-home-overview" aria-label="Correspondence collection">
-        <.link patch={~p"/correspondence/writing"} class="corr-home-summary">
-          <span>Works</span><strong>{length(@pieces)}</strong><span
-            class="corr-summary-arrow"
-            aria-hidden="true"
-          >↗</span>
-        </.link>
-        <.link patch={~p"/correspondence/journals"} class="corr-home-summary">
-          <span>Places</span><strong>{length(@journals)}</strong><span
-            class="corr-summary-arrow"
-            aria-hidden="true"
-          >↗</span>
-        </.link>
-        <.link patch={~p"/correspondence/packets"} class="corr-home-summary">
-          <span>Packets</span><strong>{@packet_count}</strong><span
-            class="corr-summary-arrow"
-            aria-hidden="true"
-          >↗</span>
-        </.link>
-      </nav>
-
-      <.planning_view :if={@planning} result={@planning} />
+      <h1 id="home-heading" class="sr-only">Correspondence</h1>
 
       <div class="corr-home-columns">
-        <section class="corr-home-section corr-home-preparing" aria-labelledby="preparing-heading">
-          <header class="corr-home-section-heading">
-            <h2 id="preparing-heading">Preparing</h2>
-          </header>
-          <article :for={packet <- @preparing_packets} class="corr-home-packet">
-            <div class="corr-home-meta"><span>In preparation</span></div>
-            <h3>
-              <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
-            </h3>
-            <p class="corr-home-destination">
-              {journal_name(@journals, value(packet, :journal_id)) || "No destination chosen"}
+        <div class="corr-home-stack corr-home-agenda">
+          <section class="corr-home-section" aria-labelledby="home-next-heading">
+            <header class="corr-home-section-heading">
+              <h2 id="home-next-heading">Next</h2>
+              <.link navigate={~p"/correspondence/next"}>All Next items</.link>
+            </header>
+            <article :for={task <- @tasks} class="corr-home-event">
+              <div :if={task.planned_on || task.due_on} class="corr-home-meta">
+                <span :if={task.planned_on}>Planned {display_date(Date.to_iso8601(task.planned_on))}</span>
+                <span :if={task.due_on}>{if task.planned_on, do: " · "}Due {display_date(
+                  Date.to_iso8601(task.due_on)
+                )}</span>
+              </div>
+              <h3>
+                <.link navigate={~p"/correspondence/next?#{%{edit: task.id}}"}>{task.title}</.link>
+              </h3>
+            </article>
+            <p :if={@tasks == []} class="corr-home-empty">No open Next items.</p>
+          </section>
+
+          <section class="corr-home-section corr-home-coming-up" aria-labelledby="coming-up-heading">
+            <header class="corr-home-section-heading">
+              <h2 id="coming-up-heading">Coming up</h2>
+              <.link patch={~p"/correspondence/calendar"}>Calendar</.link>
+            </header>
+            <p :if={@events_problem} class="corr-home-events-problem" role="alert">
+              {@events_problem}
             </p>
-            <p
-              :if={packet_pieces(packet, Map.get(@overview, :packet_pieces, @pieces)) != []}
-              class="corr-home-piece-links"
+            <article :for={event <- @upcoming_events} class="corr-home-event">
+              <div class="corr-home-meta">
+                <time datetime={value(event, :date)}>
+                  {display_date(value(event, :date))} · {event_time(event)}
+                </time>
+              </div>
+              <h3>
+                <.link patch={calendar_day_path(event)}>{value(event, :title) || "Untitled event"}</.link>
+              </h3>
+              <p :if={has_text?(value(event, :venue))} class="corr-home-event-venue">
+                {value(event, :venue)}
+              </p>
+              <p :if={has_text?(value(event, :recurrence_label))} class="corr-home-event-recurrence">
+                {value(event, :recurrence_label)}
+              </p>
+            </article>
+            <p :if={@upcoming_events == [] && !@events_problem} class="corr-home-empty">
+              No upcoming events.
+            </p>
+            <div :if={@upcoming_events == [] && !@events_problem} class="corr-home-event-actions">
+              <.link patch={~p"/correspondence/calendar/events/new"}>Add event</.link>
+              <.link patch={~p"/correspondence/calendar/import"}>Import events</.link>
+            </div>
+          </section>
+        </div>
+        <div class="corr-home-stack corr-home-submissions">
+          <section class="corr-home-section corr-home-preparing" aria-labelledby="preparing-heading">
+            <header class="corr-home-section-heading">
+              <h2 id="preparing-heading">Preparing</h2>
+            </header>
+            <article :for={packet <- @preparing_packets} class="corr-home-packet">
+              <h3>
+                <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
+              </h3>
+              <p class="corr-home-destination">
+                {packet_destination_name(@journals, packet) || "No destination chosen"}
+              </p>
+              <p
+                :if={packet_pieces(packet, Map.get(@overview, :packet_pieces, @pieces)) != []}
+                class="corr-home-piece-links"
+              >
+                <span :for={
+                  {piece, index} <-
+                    Enum.with_index(
+                      packet_pieces(packet, Map.get(@overview, :packet_pieces, @pieces))
+                    )
+                }>
+                  <span :if={index > 0} aria-hidden="true"> · </span>
+                  <.link patch={~p"/correspondence/writing/#{piece.id}"}>{piece_title(piece)}</.link>
+                </span>
+              </p>
+            </article>
+            <p :if={@preparing_packets == []} class="corr-home-empty">
+              No packets are being prepared.
+            </p>
+          </section>
+
+          <section class="corr-home-section corr-home-awaiting" aria-labelledby="awaiting-heading">
+            <header class="corr-home-section-heading">
+              <h2 id="awaiting-heading">Awaiting replies</h2>
+              <.link patch={~p"/correspondence/packets"}>All packets</.link>
+            </header>
+            <article :for={packet <- @awaiting_packets} class="corr-home-packet">
+              <div class="corr-home-meta">
+                <span>{active_status(packet)}</span><time>{submitted_date(packet)}</time>
+              </div>
+              <h3>
+                <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_destination_name(
+                  @journals,
+                  packet
+                ) || packet_title(packet)}</.link>
+              </h3>
+              <p
+                :if={packet_destination_name(@journals, packet)}
+                class="corr-home-packet-title"
+              >
+                <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
+              </p>
+              <p class="corr-home-piece-links">
+                <span :for={
+                  {piece, index} <-
+                    Enum.with_index(
+                      packet_pieces(packet, Map.get(@overview, :packet_pieces, @pieces))
+                    )
+                }>
+                  <span :if={index > 0} aria-hidden="true"> · </span>
+                  <.link patch={~p"/correspondence/writing/#{piece.id}"}>{piece_title(piece)}</.link>
+                </span>
+              </p>
+            </article>
+            <p :if={@awaiting_packets == []} class="corr-home-empty">
+              Nothing is awaiting a reply just now.
+            </p>
+          </section>
+
+          <section class="corr-home-section corr-home-history" aria-labelledby="history-heading">
+            <header class="corr-home-section-heading">
+              <h2 id="history-heading">Recent responses</h2>
+              <.link patch={~p"/correspondence/packets"}>Packet history</.link>
+            </header>
+            <article
+              :for={{packet, event} <- @recent_responses}
+              class="corr-home-packet corr-home-response"
             >
-              <span :for={
-                {piece, index} <-
-                  Enum.with_index(packet_pieces(packet, Map.get(@overview, :packet_pieces, @pieces)))
-              }>
-                <span :if={index > 0} aria-hidden="true"> · </span>
-                <.link patch={~p"/correspondence/writing/#{piece.id}"}>{piece_title(piece)}</.link>
-              </span>
+              <div class="corr-home-meta">
+                <span data-response={value(event, :status, value(packet, :status))}>{reply_status(
+                  packet,
+                  event
+                )}</span><time>{display_date(value(event, :date))}</time>
+              </div>
+              <p>
+                <span>{packet_destination_name(@journals, packet) || packet_title(packet)}</span>
+                <span aria-hidden="true"> · </span>
+                <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
+              </p>
+              <p :if={has_text?(value(event, :note))} class="corr-home-response-note">
+                {summary_text(value(event, :note), 160)}
+              </p>
+            </article>
+            <p :if={@recent_responses == []} class="corr-home-empty">
+              Recorded responses will appear here.
             </p>
-            <div class="corr-home-actions">
-              <.link patch={~p"/correspondence/packets/#{packet.id}"}>Continue</.link>
-            </div>
-          </article>
-          <p :if={@preparing_packets == []} class="corr-home-empty">No packets are being prepared.</p>
-        </section>
-
-        <section class="corr-home-section corr-home-awaiting" aria-labelledby="awaiting-heading">
-          <header class="corr-home-section-heading">
-            <h2 id="awaiting-heading">Awaiting replies</h2>
-            <.link patch={~p"/correspondence/packets"}>All packets</.link>
-          </header>
-          <article :for={packet <- @awaiting_packets} class="corr-home-packet">
-            <div class="corr-home-meta">
-              <span>{active_status(packet)}</span><time>{submitted_date(packet)}</time>
-            </div>
-            <h3>
-              <.link patch={~p"/correspondence/packets/#{packet.id}"}>{journal_name(
-                @journals,
-                value(packet, :journal_id)
-              ) || packet_title(packet)}</.link>
-            </h3>
-            <p
-              :if={journal_name(@journals, value(packet, :journal_id))}
-              class="corr-home-packet-title"
-            >
-              <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
-            </p>
-            <p class="corr-home-piece-links">
-              <span :for={
-                {piece, index} <-
-                  Enum.with_index(packet_pieces(packet, Map.get(@overview, :packet_pieces, @pieces)))
-              }>
-                <span :if={index > 0} aria-hidden="true"> · </span>
-                <.link patch={~p"/correspondence/writing/#{piece.id}"}>{piece_title(piece)}</.link>
-              </span>
-            </p>
-          </article>
-          <p :if={@awaiting_packets == []} class="corr-home-empty">
-            Nothing is awaiting a reply just now.
-          </p>
-        </section>
-
-        <section class="corr-home-section corr-home-coming-up" aria-labelledby="coming-up-heading">
-          <header class="corr-home-section-heading">
-            <h2 id="coming-up-heading">Coming up</h2>
-            <.link patch={~p"/correspondence/calendar"}>Calendar</.link>
-          </header>
-          <p :if={@events_problem} class="corr-home-events-problem" role="alert">
-            {@events_problem}
-          </p>
-          <article :for={event <- @upcoming_events} class="corr-home-event">
-            <div class="corr-home-meta">
-              <time datetime={value(event, :date)}>
-                {display_date(value(event, :date))} · {event_time(event)}
-              </time>
-            </div>
-            <h3>
-              <.link patch={calendar_day_path(event)}>{value(event, :title) || "Untitled event"}</.link>
-            </h3>
-            <p :if={has_text?(value(event, :venue))} class="corr-home-event-venue">
-              {value(event, :venue)}
-            </p>
-            <p :if={has_text?(value(event, :recurrence_label))} class="corr-home-event-recurrence">
-              {value(event, :recurrence_label)}
-            </p>
-          </article>
-          <p :if={@upcoming_events == [] && !@events_problem} class="corr-home-empty">
-            No upcoming events.
-          </p>
-          <div :if={@upcoming_events == [] && !@events_problem} class="corr-home-event-actions">
-            <.link patch={~p"/correspondence/calendar/events/new"}>Add event</.link>
-            <.link patch={~p"/correspondence/calendar/import"}>Import events</.link>
-          </div>
-        </section>
-
-        <section class="corr-home-section corr-home-history" aria-labelledby="history-heading">
-          <header class="corr-home-section-heading">
-            <h2 id="history-heading">Recent responses</h2>
-            <.link patch={~p"/correspondence/packets"}>Packet history</.link>
-          </header>
-          <article
-            :for={{packet, event} <- @recent_responses}
-            class="corr-home-packet corr-home-response"
-          >
-            <div class="corr-home-meta">
-              <span data-response={value(event, :status, value(packet, :status))}>{reply_status(
-                packet,
-                event
-              )}</span><time>{display_date(value(event, :date))}</time>
-            </div>
-            <p>
-              <span>{journal_name(@journals, value(packet, :journal_id)) || packet_title(packet)}</span>
-              <span aria-hidden="true"> · </span>
-              <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
-            </p>
-            <p :if={has_text?(value(event, :note))} class="corr-home-response-note">
-              {summary_text(value(event, :note), 160)}
-            </p>
-          </article>
-          <p :if={@recent_responses == []} class="corr-home-empty">
-            Recorded responses will appear here.
-          </p>
-        </section>
+          </section>
+        </div>
       </div>
+
+      <.planning_view :if={@planning} result={@planning} />
     </section>
     """
   end
@@ -221,7 +213,6 @@ defmodule StillWeb.CorrespondenceHome do
     <section id="correspondence-planning" class="corr-home-section" aria-labelledby="planning-heading">
       <header class="corr-home-section-heading">
         <h2 id="planning-heading">Planning</h2>
-        <.link navigate={~p"/correspondence/next"}>Next</.link>
       </header>
       <nav class="corr-home-actions corr-planning-controls" aria-label="Planning horizon">
         <.link
@@ -351,6 +342,10 @@ defmodule StillWeb.CorrespondenceHome do
 
   defp piece_title(piece), do: Still.Poems.display_title(piece)
   defp packet_title(packet), do: value(packet, :title) || "Untitled packet"
+
+  defp packet_destination_name(journals, packet) do
+    journal_name(journals, value(packet, :journal_id)) || value(packet, :journal_name)
+  end
 
   defp journal_name(journals, id) do
     case Enum.find(journals, &(value(&1, :id) == id)) do

@@ -43,7 +43,7 @@ defmodule StillWeb.CorrespondenceDeskLiveTest do
 
     {:ok, home, _} = live(conn, "/correspondence")
     assert has_element?(home, ".corr-home-awaiting", packet.title)
-    assert has_element?(home, "a[href='/correspondence/packets/new']", "Prepare a packet")
+    refute has_element?(home, "#correspondence-home a[href='/correspondence/packets/new']")
     refute has_element?(home, "#on-the-desk")
     refute render(home) =~ "First exact manuscript words."
     assert {:ok, reopened_desk} = Correspondence.desk(location)

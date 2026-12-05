@@ -41,8 +41,8 @@ defmodule StillWeb.CorrespondenceLiveTest do
 
     {:ok, home, _html} = live(conn, ~p"/correspondence")
     refute has_element?(home, "#desk-piece-title")
-    assert has_element?(home, ".corr-home-summary[href='/correspondence/writing']", "1")
-    assert has_element?(home, ".corr-home-primary-action", "Prepare a packet")
+    assert has_element?(home, ".corr-header nav a[href='/correspondence/writing']", "1")
+    refute has_element?(home, "#correspondence-home a[href='/correspondence/packets/new']")
 
     {:ok, journal_view, _html} = live(conn, ~p"/correspondence/journals/new")
 
@@ -254,11 +254,11 @@ defmodule StillWeb.CorrespondenceLiveTest do
 
     assert has_element?(
              view,
-             ".corr-home-summary[href='/correspondence/writing']",
+             ".corr-header nav a[href='/correspondence/writing']",
              "Works"
            )
 
-    assert has_element?(view, ".corr-home-summary[href='/correspondence/journals']", "Places")
+    assert has_element?(view, ".corr-header nav a[href='/correspondence/journals']", "Places")
     refute has_element?(view, ".corr-journey")
   end
 end

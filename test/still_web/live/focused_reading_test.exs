@@ -71,6 +71,62 @@ defmodule StillWeb.FocusedReadingTest do
     refute Map.get(Correspondence.writing_status(location).focused, piece.id, false)
   end
 
+  test "Still readers show each destination and distinguish draft, awaiting, and declined",
+       %{conn: conn} do
+    location = Storage.collection_location()
+    {:ok, piece} = Poems.save(location, Poems.new(location), %{title: "Moss", body: "Soft rain"})
+    entry = Writing.get_entry!(piece.entry_id)
+    {:ok, journal} = Correspondence.save_journal(location, %{name: "The Grove"})
+
+    {:ok, draft} =
+      Correspondence.save_packet(location, %{title: "New draft", piece_ids: [piece.id]})
+
+    {:ok, pending} =
+      Correspondence.save_packet(location, %{
+        title: "Open submission",
+        journal_id: journal.id,
+        piece_ids: [piece.id]
+      })
+
+    {:ok, pending} = Correspondence.submit(location, pending.id, pending.token, "2026-12-01")
+
+    {:ok, previous} =
+      Correspondence.save_packet(location, %{
+        title: "Earlier submission",
+        journal_id: journal.id,
+        piece_ids: [piece.id]
+      })
+
+    {:ok, previous} = Correspondence.submit(location, previous.id, previous.token, "2026-11-01")
+
+    {:ok, declined} =
+      Correspondence.respond(location, previous.id, previous.token, "declined", nil, "2026-11-15")
+
+    for route <- [ReadingLinks.wander(entry), ~p"/writing/#{piece.id}"] do
+      {:ok, view, _} = live(conn, route)
+      assert has_element?(view, ".reading-packet-status summary", "3 packets")
+
+      assert has_element?(
+               view,
+               ".reading-packet-status li a[href='/correspondence/packets/#{draft.id}']"
+             )
+
+      assert has_element?(
+               view,
+               ".reading-packet-status li:has(a[href='/correspondence/packets/#{pending.id}'])",
+               "The Grove · Awaiting reply"
+             )
+
+      assert has_element?(
+               view,
+               ".reading-packet-status li:has(a[href='/correspondence/packets/#{declined.id}'])",
+               "The Grove · Declined"
+             )
+
+      assert has_element?(view, "#add-to-packet-bottom")
+    end
+  end
+
   test "Wander can keep a historical List through its stable saved-copy identity", %{conn: conn} do
     source = historical("Older poem", "The original words")
     entry = Repo.update!(Entry.changeset(source, %{source_key: Ecto.UUID.generate()}))

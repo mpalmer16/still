@@ -16,7 +16,7 @@ defmodule Still.Correspondence do
     {"Pass for now", "pass"}
   ]
   @place_impression_values Enum.map(@place_impressions, &elem(&1, 1))
-  @packet_fields ~w(title journal_id piece_ids preparation_notes cover_letter cover_letter_piece_id)
+  @packet_fields ~w(title funding_id application_text journal_id piece_ids preparation_notes cover_letter cover_letter_piece_id)
   @statuses ~w(preparing submitted awaiting declined accepted withdrawn)
   @desk_format "still-correspondence-desk"
   @desk_version 1
@@ -200,10 +200,20 @@ defmodule Still.Correspondence do
       |> Enum.flat_map(&packet_piece_ids/1)
       |> MapSet.new()
 
-    %{focused: focused, submitted: submitted}
+    placements =
+      packets
+      |> Enum.flat_map(fn raw ->
+        case decode(raw, :packet) do
+          {:ok, packet} -> [packet]
+          _ -> []
+        end
+      end)
+      |> then(&packet_placements(%{packets: &1, journals: []}, nil))
+
+    %{focused: focused, submitted: submitted, placements: placements}
   end
 
-  def writing_status(_), do: %{focused: %{}, submitted: MapSet.new()}
+  def writing_status(_), do: %{focused: %{}, submitted: MapSet.new(), placements: %{}}
 
   def focus_entry(%{scope: scope} = location, %Still.Writing.Entry{
         file_id: id,
@@ -509,7 +519,7 @@ defmodule Still.Correspondence do
          {:ok, d} <- store(location),
          {:ok, old} <- existing(d, id, token, :packet),
          :ok <- editable(old),
-         {:ok, j} <- optional_destination(d, vals.journal_id),
+         {:ok, j} <- packet_destination(location, d, vals),
          :ok <- maybe_active_destination(j),
          {:ok, pieces} <- current_pieces(location, vals.piece_ids, expected_sources),
          {:ok, letter_token} <- cover_letter_token(location, vals.cover_letter_piece_id),
@@ -582,6 +592,8 @@ defmodule Still.Correspondence do
       save_packet(location, %{
         title: source.title,
         journal_id: nil,
+        funding_id: source.funding_id,
+        application_text: source.application_text,
         piece_ids: source.piece_ids,
         preparation_notes: notes.body,
         cover_letter: if(source.cover_letter_piece_id, do: nil, else: source.cover_letter),
@@ -590,7 +602,7 @@ defmodule Still.Correspondence do
     end
   end
 
-  def submit(location, id, token, date) do
+  def submit(location, id, token, date, confirmation \\ nil) do
     with {:ok, d} <- store(location),
          {:ok, p} <- read_record(d, id, :packet),
          :ok <- fresh(p, token),
@@ -599,14 +611,18 @@ defmodule Still.Correspondence do
          :ok <- reviewed_tokens(p, pieces),
          {:ok, cover_letter} <- reviewed_cover_letter(location, p),
          {:ok, date} <- date(date),
-         {:ok, j} <- required_destination(d, p.journal_id),
-         :ok <- active_destination(j),
+         {:ok, confirmation} <- optional(confirmation, "Submission confirmation"),
+         {:ok, j} <- packet_destination(location, d, p),
+         :ok <- require_packet_destination(j),
          sid <- Ecto.UUID.generate(),
          snap <- %{
            id: sid,
            packet_id: p.id,
            date: date,
            journal_id: p.journal_id,
+           funding_id: p.funding_id,
+           application_text: p.application_text,
+           confirmation: confirmation,
            journal_name: j.name,
            packet_title: p.title,
            cover_letter: cover_letter,
@@ -726,11 +742,15 @@ defmodule Still.Correspondence do
 
       destination =
         case Map.get(packet, :snapshot) do
-          %{journal_name: name} -> name
-          _ -> Map.get(destinations, packet.journal_id, "No destination chosen")
+          %{journal_name: name} ->
+            name
+
+          _ ->
+            Map.get(destinations, packet.journal_id) || packet.journal_name ||
+              "No destination chosen"
         end
 
-      {id, %{title: packet.title, destination: destination, status: status}}
+      {id, %{id: packet.id, title: packet.title, destination: destination, status: status}}
     end
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
@@ -824,6 +844,9 @@ defmodule Still.Correspondence do
 
   defp journal_for_export(%{snapshot: s}, _d) when is_map(s),
     do: {:ok, %{id: s.journal_id, name: s.journal_name}}
+
+  defp journal_for_export(%{funding_id: id, journal_name: name}, _d) when is_binary(id),
+    do: {:ok, %{id: id, name: name}}
 
   defp journal_for_export(%{journal_id: nil}, _d), do: {:ok, nil}
   defp journal_for_export(p, d), do: read_record(d, p.journal_id, :journal)
@@ -945,10 +968,22 @@ defmodule Still.Correspondence do
   defp optional_destination(_d, nil), do: {:ok, nil}
   defp optional_destination(d, id), do: read_record(d, id, :journal)
 
-  defp required_destination(_d, nil),
+  defp require_packet_destination(nil),
     do: {:error, "Choose a destination before sending this packet."}
 
-  defp required_destination(d, id), do: read_record(d, id, :journal)
+  defp require_packet_destination(destination), do: maybe_active_destination(destination)
+
+  defp packet_destination(location, _d, %{funding_id: id}) when is_binary(id) do
+    with {:ok, opportunity} <- Still.Correspondence.Funding.get(location, id) do
+      {:ok,
+       %{
+         name: Still.Correspondence.FundingApplications.opportunity_title(opportunity),
+         inactive: false
+       }}
+    end
+  end
+
+  defp packet_destination(_location, d, packet), do: optional_destination(d, packet.journal_id)
 
   defp cover_letter_token(_location, nil), do: {:ok, nil}
 
@@ -996,7 +1031,10 @@ defmodule Still.Correspondence do
     with {:ok, v} <- fields(a, @packet_fields),
          {:ok, title} <- optional(v["title"], "Packet title"),
          {:ok, journal_id} <- optional_uuid(v["journal_id"], "Choose a journal."),
-         {:ok, ids} <- piece_ids(v["piece_ids"]),
+         {:ok, funding_id} <- optional_uuid(v["funding_id"], "Choose a funding opportunity."),
+         :ok <- one_packet_destination(journal_id, funding_id),
+         {:ok, ids} <- packet_piece_selection(v["piece_ids"], funding_id),
+         {:ok, application_text} <- optional(v["application_text"], "Application materials"),
          {:ok, notes} <- optional(v["preparation_notes"], "Preparation notes"),
          {:ok, letter} <- optional(v["cover_letter"], "Cover letter"),
          {:ok, letter_id} <-
@@ -1008,6 +1046,8 @@ defmodule Still.Correspondence do
          %{
            title: title,
            journal_id: journal_id,
+           funding_id: funding_id,
+           application_text: if(funding_id, do: application_text),
            piece_ids: ids,
            preparation_notes: notes,
            cover_letter: letter,
@@ -1017,6 +1057,12 @@ defmodule Still.Correspondence do
       end
     end
   end
+
+  defp one_packet_destination(journal_id, funding_id)
+       when is_binary(journal_id) and is_binary(funding_id),
+       do: {:error, "Choose one destination for this packet."}
+
+  defp one_packet_destination(_, _), do: :ok
 
   defp optional_uuid(nil, _), do: {:ok, nil}
   defp optional_uuid("", _), do: {:ok, nil}
@@ -1071,6 +1117,9 @@ defmodule Still.Correspondence do
   defp bool(nil), do: {:ok, false}
   defp bool(v) when is_boolean(v), do: {:ok, v}
   defp bool(_), do: {:error, "Journal flags must be true or false."}
+
+  defp packet_piece_selection([], funding_id) when is_binary(funding_id), do: {:ok, []}
+  defp packet_piece_selection(ids, _funding_id), do: piece_ids(ids)
 
   defp piece_ids(ids) when is_list(ids) do
     if ids != [] and Enum.all?(ids, &uuid_value?/1) and length(ids) == length(Enum.uniq(ids)),
@@ -1197,7 +1246,9 @@ defmodule Still.Correspondence do
     is_binary(raw["id"]) and raw["id"] == packet.snapshot_ref and
       raw["packet_id"] == packet.id and raw["journal_id"] == packet.journal_id and
       is_binary(raw["date"]) and match?({:ok, _}, Date.from_iso8601(raw["date"])) and
-      raw["journal_name"] == packet.journal_name and is_list(pieces) and
+      raw["journal_name"] == packet.journal_name and raw["funding_id"] == packet.funding_id and
+      raw["application_text"] == packet.application_text and nullable_text?(raw["confirmation"]) and
+      is_list(pieces) and
       Enum.map(pieces, & &1["id"]) == packet.piece_ids and
       Enum.all?(pieces, fn piece ->
         is_map(piece) and uuid_value?(piece["id"]) and is_binary(piece["title"]) and
@@ -1263,6 +1314,9 @@ defmodule Still.Correspondence do
         atomize(raw, [
           :id,
           :packet_id,
+          :funding_id,
+          :application_text,
+          :confirmation,
           :date,
           :journal_id,
           :journal_name,
@@ -1477,6 +1531,8 @@ defmodule Still.Correspondence do
   defp decode(r, :packet) do
     r =
       r
+      |> Map.put_new("funding_id", nil)
+      |> Map.put_new("application_text", nil)
       |> Map.put_new("cover_letter_piece_id", nil)
       |> Map.put_new("cover_letter_piece_token", nil)
 
@@ -1488,21 +1544,25 @@ defmodule Still.Correspondence do
     tokens = r["piece_tokens"]
 
     basic =
-      Enum.all?(fields, &Map.has_key?(r, &1)) and is_list(ids) and ids != [] and
+      Enum.all?(fields, &Map.has_key?(r, &1)) and is_list(ids) and
+        (ids != [] or is_binary(r["funding_id"])) and
         Enum.all?(ids, &uuid_value?/1) and length(ids) == length(Enum.uniq(ids)) and
-        (is_nil(r["journal_id"]) or uuid_value?(r["journal_id"])) and r["status"] in @statuses and
+        (is_nil(r["journal_id"]) or uuid_value?(r["journal_id"])) and
+        (is_nil(r["funding_id"]) or uuid_value?(r["funding_id"])) and
+        one_packet_destination(r["journal_id"], r["funding_id"]) == :ok and
+        r["status"] in @statuses and
         is_list(r["events"]) and Enum.all?(r["events"], &valid_event?(&1, ids)) and
         valid_event_times?(r["events"]) and
         valid_time?(r["created_at"]) and valid_time?(r["updated_at"]) and
         nullable_text?(r["title"]) and nullable_text?(r["preparation_notes"]) and
-        nullable_text?(r["cover_letter"]) and
+        nullable_text?(r["cover_letter"]) and nullable_text?(r["application_text"]) and
         (is_nil(r["cover_letter_piece_id"]) or uuid_value?(r["cover_letter_piece_id"])) and
         (is_nil(r["cover_letter_piece_token"]) or is_binary(r["cover_letter_piece_token"])) and
         is_nil(r["cover_letter_piece_id"]) == is_nil(r["cover_letter_piece_token"]) and
         not (not is_nil(r["cover_letter_piece_id"]) and not is_nil(r["cover_letter"]) and
                r["status"] == "preparing") and is_list(accepted) and
         Enum.all?(accepted, &(&1 in ids)) and length(accepted) == length(Enum.uniq(accepted)) and
-        (r["status"] != "accepted" or accepted != []) and is_map(tokens) and
+        (r["status"] != "accepted" or accepted != [] or ids == []) and is_map(tokens) and
         Map.keys(tokens) |> MapSet.new() == MapSet.new(ids) and
         Enum.all?(Map.values(tokens), &is_binary/1)
 
@@ -1511,7 +1571,8 @@ defmodule Still.Correspondence do
         is_nil(r["snapshot_digest"]) and accepted == []
 
     sent =
-      r["status"] != "preparing" and uuid_value?(r["journal_id"]) and
+      r["status"] != "preparing" and
+        (uuid_value?(r["journal_id"]) or uuid_value?(r["funding_id"])) and
         uuid_value?(r["snapshot_ref"]) and
         is_binary(r["snapshot_digest"]) and is_binary(r["journal_name"]) and
         String.trim(r["journal_name"]) != ""
@@ -1558,7 +1619,7 @@ defmodule Still.Correspondence do
           Enum.all?(response_accepted, &(&1 in ids)) and
           length(response_accepted) == length(Enum.uniq(response_accepted)) and
           Enum.all?(accepted_now, &(&1 in response_accepted)) and
-          (next != "accepted" or response_accepted != []) and
+          (next != "accepted" or response_accepted != [] or ids == []) and
           (current != "accepted" or length(accepted_now) < length(ids)) and
           (next != "accepted" or current != "accepted" or response_accepted != accepted_now) and
           lifecycle_tail(rest, next, response_accepted, final_status, final_accepted, ids)
@@ -1662,6 +1723,8 @@ defmodule Still.Correspondence do
         :id,
         :title,
         :journal_id,
+        :funding_id,
+        :application_text,
         :piece_ids,
         :preparation_notes,
         :cover_letter,
@@ -1964,6 +2027,8 @@ defmodule Still.Correspondence do
        do: :ok
 
   defp transition(_, _), do: {:error, "That status change is not valid for this packet."}
+
+  defp accepted_ids("accepted", [], []), do: {:ok, []}
 
   defp accepted_ids("accepted", nil, ids), do: {:ok, ids}
 

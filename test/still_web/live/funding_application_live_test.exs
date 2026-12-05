@@ -2,7 +2,7 @@ defmodule StillWeb.FundingApplicationLiveTest do
   use StillWeb.ConnCase
   import Phoenix.LiveViewTest
 
-  alias Still.{Next, Poems, Storage}
+  alias Still.{Correspondence, Next, Poems, Storage}
   alias Still.Correspondence.{Funding, FundingApplications}
 
   @moduletag :tmp_dir
@@ -22,20 +22,61 @@ defmodule StillWeb.FundingApplicationLiveTest do
     %{location: location, opportunity: opportunity}
   end
 
-  test "opens a draft from an opportunity row and switches between applications and submissions",
-       %{
-         conn: conn,
-         location: location,
-         opportunity: opportunity
-       } do
+  test "funding opens the shared packet workflow and keeps its sent materials", %{
+    conn: conn,
+    location: location,
+    opportunity: opportunity
+  } do
     {:ok, opportunities, _} = live(conn, ~p"/correspondence/funding")
     row = "#funding-row-#{opportunity.id}"
+    opportunities |> element("#{row} a", "Prepare packet") |> render_click()
+    assert_patch(opportunities, ~p"/correspondence/packets/new?#{%{funding: opportunity.id}}")
+    destination = "funding:" <> opportunity.id
+    assert has_element?(opportunities, "option[value='#{destination}'][selected]")
 
+    answer = "Project statement\n  The exact answer."
+
+    render_submit(element(opportunities, "#packet-form"), %{
+      "packet" => %{
+        "title" => "Fellowship submission",
+        "journal_id" => destination,
+        "application_text" => answer
+      }
+    })
+
+    assert {:ok, %{packets: [packet]}} = Correspondence.packet_directory_overview(location)
+    assert packet.funding_id == opportunity.id
+    assert packet.piece_ids == []
+
+    render_submit(element(opportunities, ".corr-send-form"), %{
+      "date" => "2026-12-05",
+      "confirmation" => "Reference 47"
+    })
+
+    assert {:ok, %{status: "submitted", snapshot: snapshot}} =
+             Correspondence.packet(location, packet.id)
+
+    assert snapshot.application_text == answer
+    assert snapshot.confirmation == "Reference 47"
+
+    render_submit(element(opportunities, "form[phx-submit=record_response]"), %{
+      "response" => %{"status" => "accepted", "date" => "2026-12-06", "notes" => "USD 500"}
+    })
+
+    assert {:ok, %{status: "accepted", events: [_, %{note: "USD 500"}]}} =
+             Correspondence.packet(location, packet.id)
+
+    {:ok, directory, _} = live(conn, ~p"/correspondence/packets?#{%{destination: "funding"}}")
+    assert has_element?(directory, "a", "Fellowship submission")
+  end
+
+  test "older funding applications retain their templates and archive", %{
+    conn: conn,
+    location: location,
+    opportunity: opportunity
+  } do
     {:ok, draft, _} =
-      opportunities
-      |> element("#{row} a", "Prepare application")
-      |> render_click()
-      |> follow_redirect(conn)
+      live(conn, ~p"/correspondence/funding/applications/new/#{opportunity.id}")
 
     template = %{"template" => %{"id" => "grant"}}
     render_submit(element(draft, "#funding-template"), template)
@@ -72,9 +113,7 @@ defmodule StillWeb.FundingApplicationLiveTest do
                "amount" => "USD 500"
              })
 
-    {:ok, opportunities, _} = live(conn, ~p"/correspondence/funding")
-    render_click(element(opportunities, "nav[aria-label='Funding view'] a", "Applications"))
-    assert_patch(opportunities, ~p"/correspondence/funding/applications")
+    {:ok, opportunities, _} = live(conn, ~p"/correspondence/funding/applications")
     draft_row = "#funding-application-row-#{prepared["id"]}"
     sent_row = "#funding-application-row-#{sent["id"]}"
     assert has_element?(opportunities, draft_row, "In preparation")
@@ -104,10 +143,7 @@ defmodule StillWeb.FundingApplicationLiveTest do
       })
 
     opportunity_path = ~p"/correspondence/funding/#{opportunity.id}"
-    {:ok, detail, _} = live(conn, opportunity_path)
-
-    {:ok, draft, _} =
-      detail |> element("a", "Prepare application") |> render_click() |> follow_redirect(conn)
+    {:ok, draft, _} = live(conn, ~p"/correspondence/funding/applications/new/#{opportunity.id}")
 
     render_click(element(draft, "button", "Add requirement"))
 

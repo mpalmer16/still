@@ -86,6 +86,8 @@ defmodule StillWeb.CorrespondenceLive do
        json_export_label: nil,
        planning: nil,
        upcoming_events: [],
+       dashboard_tasks: [],
+       funding_choices: [],
        events_problem: nil,
        calendar_events: [],
        calendar_tasks: [],
@@ -266,11 +268,13 @@ defmodule StillWeb.CorrespondenceLive do
 
       :funding_opportunity ->
         with {:ok, opportunity} <- Funding.get(location, params["id"]),
-             {:ok, applications} <- FundingApplications.list(location) do
+             {:ok, applications} <- FundingApplications.list(location),
+             {:ok, overview} <- Correspondence.packet_directory_overview(location) do
           {:noreply,
            assign(socket,
              page_title: opportunity.name,
              funding_opportunity: opportunity,
+             overview: overview,
              funding_applications:
                Enum.filter(applications, &(&1["opportunity_id"] == opportunity.id)),
              funding_form: funding_form(opportunity)
@@ -651,6 +655,19 @@ defmodule StillWeb.CorrespondenceLive do
     end
   end
 
+  defp funding_packets(overview, opportunity) when is_map(opportunity) do
+    Enum.filter(overview.packets, &(&1.funding_id == opportunity.id))
+  end
+
+  defp funding_packets(_overview, _opportunity), do: []
+
+  defp dashboard_tasks(location) do
+    case Next.list(location) do
+      {:ok, tasks} -> Next.view(tasks, "open", Next.today()) |> Enum.take(5)
+      _ -> []
+    end
+  end
+
   defp load_overview(socket, location, action, params) do
     result =
       if action == :packets,
@@ -676,6 +693,7 @@ defmodule StillWeb.CorrespondenceLive do
                do: Planning.load(location, overview, params)
              ),
            upcoming_events: events,
+           dashboard_tasks: if(action == :home, do: dashboard_tasks(location), else: []),
            events_problem: events_problem,
            location: location,
            overview: overview,
@@ -848,15 +866,18 @@ defmodule StillWeb.CorrespondenceLive do
     previous = previous_packet(location, params["from"])
     keep_ids = if previous, do: previous.piece_ids, else: []
 
-    with {:ok, overview} <- Correspondence.focused_overview(location, keep_ids) do
+    with {:ok, overview} <- Correspondence.focused_overview(location, keep_ids),
+         {:ok, funding} <- Funding.list(location) do
       defaults =
-        packet_defaults_from(overview, params, previous) |> packet_destination(overview, params)
+        packet_defaults_from(overview, params, previous)
+        |> packet_destination(overview, funding, params)
 
       {:noreply,
        assign(socket,
          location: location,
          overview: overview,
          packet: nil,
+         funding_choices: funding,
          journal: Enum.find(overview.journals, &(&1.id == defaults.journal_id)),
          page_title: "A new packet",
          form: defaults,
@@ -882,7 +903,8 @@ defmodule StillWeb.CorrespondenceLive do
 
   defp load_packet(socket, location, id, _params) do
     with {:ok, packet} <- Correspondence.packet(location, id),
-         {:ok, overview} <- Correspondence.focused_overview(location, packet.piece_ids) do
+         {:ok, overview} <- Correspondence.focused_overview(location, packet.piece_ids),
+         {:ok, funding} <- Funding.list(location) do
       overlap = packet_overlaps(location, packet)
 
       {notes, notes_problem} =
@@ -896,6 +918,7 @@ defmodule StillWeb.CorrespondenceLive do
          location: location,
          overview: overview,
          packet: packet,
+         funding_choices: funding,
          journal: Enum.find(overview.journals, &(&1.id == packet.journal_id)),
          form: packet,
          overlap: overlap,
@@ -1771,6 +1794,7 @@ defmodule StillWeb.CorrespondenceLive do
 
     attrs =
       attrs
+      |> decode_packet_destination()
       |> Map.put("piece_ids", socket.assigns.form[:piece_ids] || [])
       |> Map.put_new("preparation_notes", if(packet, do: packet.preparation_notes, else: ""))
       |> Map.put_new("cover_letter_piece_id", socket.assigns.form[:cover_letter_piece_id])
@@ -1850,19 +1874,8 @@ defmodule StillWeb.CorrespondenceLive do
   end
 
   def handle_event("set_packet_journal", %{"packet" => attrs}, socket) do
-    allowed = %{
-      "title" => :title,
-      "journal_id" => :journal_id,
-      "preparation_notes" => :preparation_notes,
-      "cover_letter" => :cover_letter,
-      "cover_letter_piece_id" => :cover_letter_piece_id
-    }
-
-    changes =
-      for {key, atom} <- allowed, Map.has_key?(attrs, key), into: %{}, do: {atom, attrs[key]}
-
-    form = Map.merge(socket.assigns.form, changes)
-    journal_id = attrs["journal_id"] || form[:journal_id]
+    form = Map.merge(socket.assigns.form, packet_form_changes(attrs))
+    journal_id = form[:journal_id]
     journal = Enum.find(socket.assigns.overview.journals, &(&1.id == journal_id))
 
     {:noreply,
@@ -1880,7 +1893,7 @@ defmodule StillWeb.CorrespondenceLive do
      |> put_cover_letter_preview()}
   end
 
-  def handle_event("submit_packet", %{"date" => date}, socket) do
+  def handle_event("submit_packet", %{"date" => date} = attrs, socket) do
     packet = socket.assigns.packet
 
     cond do
@@ -1894,7 +1907,13 @@ defmodule StillWeb.CorrespondenceLive do
          )}
 
       true ->
-        case Correspondence.submit(socket.assigns.location, packet.id, packet.token, date) do
+        case Correspondence.submit(
+               socket.assigns.location,
+               packet.id,
+               packet.token,
+               date,
+               attrs["confirmation"]
+             ) do
           {:ok, sent} ->
             {:noreply,
              socket
@@ -2008,10 +2027,28 @@ defmodule StillWeb.CorrespondenceLive do
     end
   end
 
+  defp decode_packet_destination(%{"funding_id" => _} = attrs), do: attrs
+
+  defp decode_packet_destination(%{"journal_id" => destination} = attrs) do
+    selected =
+      case destination do
+        "funding:" <> id -> %{"funding_id" => id, "journal_id" => ""}
+        id -> %{"funding_id" => "", "journal_id" => id}
+      end
+
+    Map.merge(attrs, selected)
+  end
+
+  defp decode_packet_destination(attrs), do: attrs
+
   defp packet_form_changes(attrs) do
+    attrs = decode_packet_destination(attrs)
+
     for key <- [
           :title,
           :journal_id,
+          :funding_id,
+          :application_text,
           :piece_ids,
           :preparation_notes,
           :cover_letter,
@@ -2027,6 +2064,8 @@ defmodule StillWeb.CorrespondenceLive do
       Map.take(form, [
         :title,
         :journal_id,
+        :funding_id,
+        :application_text,
         :piece_ids,
         :preparation_notes,
         :cover_letter,
@@ -2130,6 +2169,8 @@ defmodule StillWeb.CorrespondenceLive do
     do: %{
       title: "Untitled packet",
       journal_id: "",
+      funding_id: "",
+      application_text: "",
       piece_ids: [],
       preparation_notes: "",
       cover_letter: "",
@@ -2151,6 +2192,8 @@ defmodule StillWeb.CorrespondenceLive do
       packet_defaults()
       | title: (previous.title || "Untitled packet") <> " — revised",
         journal_id: "",
+        funding_id: previous.funding_id,
+        application_text: previous.application_text,
         piece_ids: previous.piece_ids,
         cover_letter: previous.cover_letter,
         cover_letter_piece_id: Map.get(previous, :cover_letter_piece_id)
@@ -2165,13 +2208,20 @@ defmodule StillWeb.CorrespondenceLive do
   end
 
   # A directory link may suggest a destination, but only a saved journal is valid.
-  defp packet_destination(defaults, overview, %{"journal" => id}) do
+  defp packet_destination(defaults, overview, _funding, %{"journal" => id}) do
     if Enum.any?(overview.journals, &(&1.id == id)),
       do: %{defaults | journal_id: id},
       else: defaults
   end
 
-  defp packet_destination(defaults, _overview, _params), do: defaults
+  defp packet_destination(defaults, _overview, funding, %{"funding" => id}) do
+    case Enum.find(funding, &(&1.id == id)) do
+      nil -> defaults
+      opportunity -> %{defaults | funding_id: id, title: opportunity.name}
+    end
+  end
+
+  defp packet_destination(defaults, _overview, _funding, _params), do: defaults
 
   defp title_for(:home), do: "Correspondence"
   defp title_for(:collection), do: "Works"
@@ -2200,6 +2250,25 @@ defmodule StillWeb.CorrespondenceLive do
       |> Enum.take(3)
       |> Enum.join("\n")
 
+  defp home_counts(
+         %{live_action: :home, location: %{available: true}, overview: overview} = assigns
+       ) do
+    funding_count =
+      case assigns.planning do
+        {:ok, plan} -> plan.funding_count
+        _ -> nil
+      end
+
+    %{
+      works: length(overview.pieces),
+      places: length(overview.journals),
+      funding: funding_count,
+      packets: length(overview.packets)
+    }
+  end
+
+  defp home_counts(_assigns), do: %{}
+
   @impl true
   def render(assigns) do
     assigns = assign(assigns, :funding_section?, assigns.live_action in @funding_actions)
@@ -2210,6 +2279,7 @@ defmodule StillWeb.CorrespondenceLive do
       appearance_light?={@correspondence_light?}
       appearance_color={@correspondence_color}
       live_action={@live_action}
+      counts={home_counts(assigns)}
       places_path={places_path(@places_filters)}
       funding_section?={@funding_section?}
       problem={@problem}
@@ -2223,6 +2293,7 @@ defmodule StillWeb.CorrespondenceLive do
         overview={@overview}
         planning={@planning}
         upcoming_events={@upcoming_events}
+        tasks={@dashboard_tasks}
         events_problem={@events_problem}
       />
 
@@ -2245,6 +2316,7 @@ defmodule StillWeb.CorrespondenceLive do
         <CorrespondenceFunding.editor
           :if={@live_action in [:new_funding, :funding_opportunity] && @funding_form}
           opportunity={@funding_opportunity}
+          packets={funding_packets(@overview, @funding_opportunity)}
           applications={@funding_applications}
           form={@funding_form}
           today={@funding_today}
@@ -2378,9 +2450,13 @@ defmodule StillWeb.CorrespondenceLive do
             <p :if={@packet} class="corr-meta">
               {if Map.get(@packet, :snapshot),
                 do: @packet.snapshot.journal_name,
-                else: if(@journal, do: @journal.name, else: "No destination chosen")} · {length(
-                @packet.piece_ids
-              )} {plural(length(@packet.piece_ids), "poem", "poems")} · {packet_status_label(@packet)}
+                else:
+                  if(@journal,
+                    do: @journal.name,
+                    else: @packet.journal_name || "No destination chosen"
+                  )} · {length(@packet.piece_ids)} {plural(length(@packet.piece_ids), "poem", "poems")} · {packet_status_label(
+                @packet
+              )}
             </p>
           </div>
           <button
@@ -2603,22 +2679,36 @@ defmodule StillWeb.CorrespondenceLive do
                 name="packet[title]"
                 value={value(@form, :title, "Untitled packet")}
               /></label>
-              <label>Destination · optional while preparing<select name="packet[journal_id]"><option value="">
-                Choose later
-              </option><option
-                :for={
-                  journal <-
-                    Enum.filter(
-                      @overview.journals,
-                      &(Correspondence.active_journal?(&1) || &1.id == value(@form, :journal_id))
-                    )
-                }
-                value={journal.id}
-                disabled={journal.inactive}
-                selected={value(@form, :journal_id) == journal.id}
-              >
-                {journal.name}{if journal.inactive, do: " (inactive)", else: ""}
-              </option></select></label>
+              <label>
+                Destination · optional while preparing
+                <select name="packet[journal_id]">
+                  <option value="">
+                    Choose later
+                  </option>
+                  <optgroup label="Journals">
+                    <option
+                      :for={journal <- @overview.journals}
+                      :if={
+                        Correspondence.active_journal?(journal) || journal.id == @form[:journal_id]
+                      }
+                      value={journal.id}
+                      disabled={journal.inactive}
+                      selected={@form[:journal_id] == journal.id}
+                    >
+                      {journal.name}{if journal.inactive, do: " (inactive)", else: ""}
+                    </option>
+                  </optgroup>
+                  <optgroup label="Funding opportunities">
+                    <option
+                      :for={opportunity <- @funding_choices}
+                      value={"funding:" <> opportunity.id}
+                      selected={@form[:funding_id] == opportunity.id}
+                    >
+                      {opportunity.name}
+                    </option>
+                  </optgroup>
+                </select>
+              </label>
               <p :if={@journal} class="corr-guideline">
                 <b>{policy_label(@journal.simultaneous_policy)}</b><br />{value(
                   @journal,
@@ -2628,6 +2718,13 @@ defmodule StillWeb.CorrespondenceLive do
                 }>Marked source-checked by you</span>
               </p>
               <.link patch={~p"/correspondence/journals/new"} class="corr-small-link">Add a place you saved →</.link>
+              <label :if={@form[:funding_id] not in [nil, ""]}>
+                Application materials <textarea
+                  name="packet[application_text]"
+                  rows="7"
+                  placeholder="Requirements and answers to submit"
+                >{@form[:application_text]}</textarea>
+              </label>
               <label :if={!@packet}>Submission notes<textarea
                 name="packet[preparation_notes]"
                 rows="10"
@@ -2689,6 +2786,21 @@ defmodule StillWeb.CorrespondenceLive do
                 >{value(@form, :cover_letter)}</textarea></label>
               </section>
             </.form>
+            <div
+              :for={opportunity <- @funding_choices}
+              :if={opportunity.id == @form[:funding_id]}
+              class="corr-journal-detail"
+            >
+              <.link patch={~p"/correspondence/funding/#{opportunity.id}"}>
+                {opportunity.name} details
+              </.link>
+              <a
+                :if={valid_web_url?(opportunity.application_url)}
+                href={opportunity.application_url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >Open application page ↗</a>
+            </div>
             <div :if={@packet && Map.get(@packet, :snapshot)} class="corr-journal-detail">
               <span class="corr-kicker">DESTINATION</span>
               <p>
@@ -2705,7 +2817,7 @@ defmodule StillWeb.CorrespondenceLive do
               <p :if={@journal && !valid_web_url?(@journal.submission_url)}>
                 No submission URL is saved for this place.
               </p>
-              <p :if={!@journal}>The saved journal details are unavailable.</p>
+              <p :if={!@journal && !@packet.funding_id}>The saved journal details are unavailable.</p>
             </div>
             <div :if={@packet && @packet.status != "preparing"} class="corr-readonly-packet">
               <span class="corr-kicker">COVER LETTER AS SENT</span><pre>{value(@packet, :cover_letter, "No cover letter recorded.")}</pre>
@@ -2715,6 +2827,13 @@ defmodule StillWeb.CorrespondenceLive do
                 body={@packet.cover_letter}
                 title_in_body={true}
               />
+              <section :if={@packet.snapshot[:application_text]}>
+                <h3>Application materials as sent</h3>
+                <pre>{@packet.snapshot.application_text}</pre>
+              </section>
+              <p :if={@packet.snapshot[:confirmation]}>
+                Submission confirmation · {@packet.snapshot.confirmation}
+              </p>
               <div class="corr-packet-timeline">
                 <h3>Its journey</h3><article
                   :for={event <- Enum.reverse(@packet.events || [])}
@@ -2787,7 +2906,7 @@ defmodule StillWeb.CorrespondenceLive do
               <p :if={@packet && @packet.accepted_piece_ids != []}>
                 Accepted work may need withdrawal elsewhere. Still has not contacted anyone.
               </p><p :for={item <- @overlap}>
-                {piece_name(@overview.pieces, item.piece_id)} is with {overlap_journal_name(item)}. Check that journal’s simultaneous-submission policy before proceeding.
+                {piece_name(@overview.pieces, item.piece_id)} is with {overlap_journal_name(item)}. Check the destination’s simultaneous-submission rules before proceeding.
               </p>
             </div>
             <form
@@ -2795,10 +2914,12 @@ defmodule StillWeb.CorrespondenceLive do
               phx-submit="submit_packet"
               class="corr-send-form"
             >
-              <label>Submission date<input type="date" name="date" value={today()} required /></label><button
+              <label>Submission date<input type="date" name="date" value={today()} required /></label>
+              <label :if={@packet.funding_id}>Confirmation · optional<input name="confirmation" /></label>
+              <button
                 class="corr-button"
                 type="submit"
-              >Mark as sent <span>→</span></button><small>This records the packet here. It does not contact the journal.</small>
+              >Mark as sent <span>→</span></button><small>This records the packet here. Send it separately through the destination’s submission process.</small>
             </form>
             <div :if={@packet && @packet.status == "submitted"} class="corr-response">
               <form phx-submit="set_status">
@@ -2830,8 +2951,10 @@ defmodule StillWeb.CorrespondenceLive do
                 phx-submit="record_response"
               >
                 <label>Reply<select name="response[status]"><option value="declined">
-                  Returned with thanks
-                </option><option value="accepted">Accepted</option><option value="withdrawn">
+                  {if @packet.funding_id, do: "Declined", else: "Returned with thanks"}
+                </option><option value="accepted">
+                  {if @packet.funding_id, do: "Awarded / accepted", else: "Accepted"}
+                </option><option value="withdrawn">
                   Withdrawn
                 </option></select></label><label>Date<input
                   type="date"
@@ -2840,9 +2963,13 @@ defmodule StillWeb.CorrespondenceLive do
                 /></label><label>Notes<textarea
                   name="response[notes]"
                   rows="3"
-                  placeholder="A note to help future you remember"
+                  placeholder={
+                    if @packet.funding_id,
+                      do: "Decision, award details, or other notes",
+                      else: "A note to help future you remember"
+                  }
                 ></textarea></label>
-                <div class="corr-accepted-list">
+                <div :if={response_piece_ids(@packet) != []} class="corr-accepted-list">
                   <span class="corr-kicker">IF ACCEPTED, WHICH PIECES?</span><input
                     type="hidden"
                     name="response[accepted_piece_ids][]"
@@ -2926,6 +3053,8 @@ defmodule StillWeb.CorrespondenceLive do
       [
         :title,
         :journal_id,
+        :funding_id,
+        :application_text,
         :piece_ids,
         :preparation_notes,
         :cover_letter,
