@@ -11,7 +11,12 @@ defmodule StillWeb.NotebookIndex do
 
   def sidebar(assigns) do
     ~H"""
-    <aside id="notebook-sidebar" aria-label="Notebook index">
+    <aside
+      id="notebook-sidebar"
+      aria-label="Notebook index"
+      phx-hook="NotebookIndexPosition"
+      data-entry-id={@entry_id}
+    >
       <.link navigate={~p"/notebooks"} class="quiet-link">All notebooks</.link>
       <h2>{@notebook.label || "Notebook"}</h2>
       <section

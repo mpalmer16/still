@@ -132,7 +132,7 @@ defmodule StillWeb.CorrespondenceWork do
 
                 <div :for={event <- events(row.packet)} class="editorial-work-response">
                   <span class="editorial-work-date">{date(value(event, :date))}</span>
-                  <p :if={value(event, :kind) == "response"}>
+                  <p :if={value(event, :kind) in ["response", "correction"]}>
                     <strong>{event_label(event)}</strong><span :if={
                       value(event, :note) not in [nil, ""]
                     }>
@@ -239,7 +239,7 @@ defmodule StillWeb.CorrespondenceWork do
   defp events(packet) do
     packet
     |> value(:events, [])
-    |> Enum.filter(&(value(&1, :kind) in ["status", "response"]))
+    |> Enum.filter(&(value(&1, :kind) in ["status", "response", "correction"]))
     |> Enum.reverse()
   end
 

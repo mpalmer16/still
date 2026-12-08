@@ -56,6 +56,45 @@ defmodule StillWeb.CorrespondenceSafetyLiveTest do
     end
   end
 
+  test "a sent packet requires a status choice and decisions can be corrected", %{
+    conn: conn,
+    location: loc
+  } do
+    work = piece(loc, "Synthetic submission")
+    {:ok, journal} = Correspondence.save_journal(loc, %{name: "Synthetic journal"})
+    sent = sent_packet(loc, journal.id, [work.id])
+    {:ok, view, _} = live(conn, "/correspondence/packets/#{sent.id}")
+
+    assert has_element?(view, "#response-form select[required] option[value=''][selected]")
+    assert has_element?(view, "#response-form option[value='declined']", "Rejected")
+    assert has_element?(view, "#response-form option[value='accepted']", "Accepted")
+
+    for {status, notes, label} <- [
+          {"declined", "The original reply", "REJECTED"},
+          {"accepted", "Corrected decision", "ACCEPTED"},
+          {"awaiting", nil, "AWAITING RESPONSE"}
+        ] do
+      render_submit(element(view, "#response-form"), %{
+        "response" => %{
+          "status" => status,
+          "date" => "2026-10-23",
+          "notes" => notes,
+          "accepted_piece_ids" => [work.id]
+        }
+      })
+
+      assert has_element?(view, ".corr-response .corr-meta", label)
+      assert {:ok, updated} = Correspondence.packet(loc, sent.id)
+      assert updated.status == status
+      assert updated.snapshot == sent.snapshot
+      assert updated.accepted_piece_ids == if(status == "accepted", do: [work.id], else: [])
+    end
+
+    assert has_element?(view, ".corr-packet-timeline", "The original reply")
+    assert has_element?(view, ".corr-packet-timeline", "Corrected decision")
+    assert {:ok, [_]} = Correspondence.overlap(loc, [work.id])
+  end
+
   test "partial acceptance survives a later decline and identifies other outstanding work", %{
     conn: conn,
     location: loc

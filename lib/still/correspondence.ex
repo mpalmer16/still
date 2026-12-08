@@ -715,6 +715,45 @@ defmodule Still.Correspondence do
 
   def set_status(_, _, _, _), do: {:error, "That packet status cannot be set directly."}
 
+  @doc "Corrects a sent packet's current status while retaining its earlier decisions."
+  def correct_status(location, id, token, status, notes, date, accepted_ids)
+      when status in ~w(submitted awaiting declined accepted withdrawn) do
+    with {:ok, d} <- store(location),
+         {:ok, p} <- read_record(d, id, :packet),
+         :ok <- fresh(p, token),
+         :ok <- correctable(p, status),
+         {:ok, date} <- date(date),
+         {:ok, notes} <- text(notes, "Response notes", true),
+         {:ok, accepted} <- correction_accepted(status, accepted_ids, p.piece_ids),
+         event <- %{
+           at: event_at(p),
+           date: date,
+           kind: "correction",
+           status: status,
+           note: notes,
+           accepted_piece_ids: accepted
+         },
+         next <-
+           p
+           |> Map.put(:status, status)
+           |> Map.put(:accepted_piece_ids, accepted)
+           |> Map.update!(:events, &(&1 ++ [event]))
+           |> Map.put(:updated_at, now()),
+         {:ok, saved} <- write_record(d, next, :packet, p.token),
+         do: attach_snapshot(saved, d)
+  end
+
+  def correct_status(_, _, _, _, _, _, _), do: {:error, "Choose a valid packet status."}
+
+  defp correctable(%{status: current, snapshot_ref: ref}, status)
+       when is_binary(ref) and (current != status or status == "accepted"),
+       do: :ok
+
+  defp correctable(_, _), do: {:error, "Choose a new status for a sent packet."}
+
+  defp correction_accepted("accepted", selected, ids), do: accepted_ids("accepted", selected, ids)
+  defp correction_accepted(_, _, _), do: {:ok, []}
+
   def packet_placements(%{packets: packets, journals: journals}, except_id) do
     destinations = Map.new(journals, &{&1.id, &1.name})
 
@@ -1610,6 +1649,15 @@ defmodule Still.Correspondence do
         clean_status_event?(event) and
           lifecycle_tail(rest, next, accepted_now, final_status, final_accepted, ids)
 
+      {"correction", current, next}
+      when next in ~w(submitted awaiting declined accepted withdrawn) and
+             (current != next or next == "accepted") ->
+        corrected = event["accepted_piece_ids"]
+
+        is_list(corrected) and
+          correction_accepted(next, corrected, ids) == {:ok, corrected} and
+          lifecycle_tail(rest, next, corrected, final_status, final_accepted, ids)
+
       {"response", current, next}
       when current in ["submitted", "awaiting", "accepted"] and
              next in ["accepted", "declined", "withdrawn"] ->
@@ -1661,7 +1709,7 @@ defmodule Still.Correspondence do
     accepted_valid and is_binary(event["at"]) and valid_time?(event["at"]) and
       is_binary(event["date"]) and
       match?({:ok, _}, Date.from_iso8601(event["date"])) and
-      event["kind"] in ["submitted", "status", "response"] and
+      event["kind"] in ["submitted", "status", "response", "correction"] and
       nullable_text?(event["note"]) and
       (is_nil(event["status"]) or event["status"] in @statuses) and
       true
@@ -1849,8 +1897,13 @@ defmodule Still.Correspondence do
   defp token_matches?({:ok, %{token: token}}, expected), do: token == expected
   defp token_matches?(_, _), do: false
 
-  defp writable_destination(%{scope: scope}, %{status: status, journal_id: id}, :packet)
-       when status in ["preparing", "submitted"] and not is_nil(id) do
+  defp writable_destination(
+         %{scope: scope},
+         %{status: status, journal_id: id, events: events},
+         :packet
+       )
+       when not is_nil(id) and
+              (status == "preparing" or (status == "submitted" and length(events) == 1)) do
     with {:ok, journal} <- read_record(%{scope: scope}, id, :journal),
          do: active_destination(journal)
   end

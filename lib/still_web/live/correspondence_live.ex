@@ -1931,24 +1931,6 @@ defmodule StillWeb.CorrespondenceLive do
     end
   end
 
-  def handle_event("set_status", _, %{assigns: %{packet: nil}} = socket),
-    do: {:noreply, assign(socket, problem: "Open a saved packet before changing its status.")}
-
-  def handle_event("set_status", %{"status" => status}, socket) do
-    packet = socket.assigns.packet
-
-    case Correspondence.set_status(socket.assigns.location, packet.id, packet.token, status) do
-      {:ok, updated} ->
-        {:noreply,
-         assign(socket, packet: updated, notice: "Packet status updated.", problem: nil)}
-
-      {:error, message} ->
-        {:noreply, assign(socket, problem: message, notice: nil)}
-    end
-  end
-
-  def handle_event("set_status", _, socket), do: {:noreply, socket}
-
   def handle_event("record_response", _, %{assigns: %{packet: nil}} = socket),
     do: {:noreply, assign(socket, problem: "Open a sent packet before recording its reply.")}
 
@@ -1961,21 +1943,39 @@ defmodule StillWeb.CorrespondenceLive do
           Enum.filter(List.wrap(attrs["accepted_piece_ids"]), &(&1 in response_piece_ids(packet))),
         else: []
 
-    case Correspondence.respond(
-           socket.assigns.location,
-           packet.id,
-           packet.token,
-           attrs["status"],
-           attrs["notes"],
-           attrs["date"],
-           accepted_ids
-         ) do
+    status = attrs["status"]
+    location = socket.assigns.location
+
+    result =
+      if response_open?(packet) and status in ["accepted", "declined", "withdrawn"] do
+        Correspondence.respond(
+          location,
+          packet.id,
+          packet.token,
+          status,
+          attrs["notes"],
+          attrs["date"],
+          accepted_ids
+        )
+      else
+        Correspondence.correct_status(
+          location,
+          packet.id,
+          packet.token,
+          status,
+          attrs["notes"],
+          attrs["date"],
+          accepted_ids
+        )
+      end
+
+    case result do
       {:ok, updated} ->
         {:noreply,
          assign(socket,
            packet: updated,
            overlap: packet_overlaps(socket.assigns.location, updated),
-           notice: "Reply recorded.",
+           notice: "Packet status saved.",
            problem: nil
          )}
 
@@ -2665,6 +2665,42 @@ defmodule StillWeb.CorrespondenceLive do
               >Download DOCX</.link>
             </div>
           </section><aside class="corr-destination-panel">
+            <div :if={@packet && @packet.status != "preparing"} class="corr-response">
+              <h2>Packet status</h2>
+              <p class="corr-meta">Current status · {packet_status_label(@packet)}</p>
+              <.form id="response-form" for={%{}} as={:response} phx-submit="record_response">
+                <label>
+                  Change status
+                  <select id={"packet-status-#{@packet.token}"} name="response[status]" required>
+                    <option value="" selected>Choose a status</option>
+                    <option
+                      :for={{label, status} <- packet_status_options(@packet)}
+                      value={status}
+                    >
+                      {label}
+                    </option>
+                  </select>
+                </label>
+                <label>Date<input type="date" name="response[date]" value={today()} /></label>
+                <label>Notes (optional)<textarea name="response[notes]" rows="3"></textarea></label>
+                <div :if={response_piece_ids(@packet) != []} class="corr-accepted-list">
+                  <span class="corr-kicker">IF ACCEPTED, WHICH PIECES?</span><input
+                    type="hidden"
+                    name="response[accepted_piece_ids][]"
+                    value=""
+                  /><label :for={id <- response_piece_ids(@packet)} class="corr-check"><input
+                    type="checkbox"
+                    name="response[accepted_piece_ids][]"
+                    value={id}
+                    checked={
+                      response_open?(@packet) || @packet.accepted_piece_ids == [] ||
+                        id in @packet.accepted_piece_ids
+                    }
+                  /> {piece_name(@overview.pieces, id)}</label>
+                </div>
+                <button type="submit" class="corr-button">Save status</button>
+              </.form>
+            </div>
             <h2>Packet details</h2>
             <.form
               :if={!@packet || @packet.status == "preparing"}
@@ -2839,7 +2875,7 @@ defmodule StillWeb.CorrespondenceLive do
                   :for={event <- Enum.reverse(@packet.events || [])}
                   class="corr-event"
                 >
-                  <span>{event_label(event)} · {date(event.date)}</span><p :if={event.note}>
+                  <span>{event_label(event, @packet)} · {date(event.date)}</span><p :if={event.note}>
                     {event.note}
                   </p>
                 </article>
@@ -2921,21 +2957,6 @@ defmodule StillWeb.CorrespondenceLive do
                 type="submit"
               >Mark as sent <span>→</span></button><small>This records the packet here. Send it separately through the destination’s submission process.</small>
             </form>
-            <div :if={@packet && @packet.status == "submitted"} class="corr-response">
-              <form phx-submit="set_status">
-                <button type="submit" name="status" value="awaiting" class="corr-text-link">Mark as awaiting response →</button>
-              </form>
-            </div>
-            <div :if={@packet && @packet.status == "awaiting"} class="corr-response">
-              <form phx-submit="set_status">
-                <button type="submit" name="status" value="submitted" class="corr-text-link">Return to submitted →</button><button
-                  type="submit"
-                  name="status"
-                  value="withdrawn"
-                  class="corr-text-link"
-                >Mark withdrawn →</button>
-              </form>
-            </div>
             <button
               :if={@packet}
               type="button"
@@ -2943,47 +2964,6 @@ defmodule StillWeb.CorrespondenceLive do
               phx-click="duplicate_packet"
               class="corr-text-link"
             >Duplicate for another submission</button>
-            <div :if={@packet && response_open?(@packet)} class="corr-response">
-              <div class="corr-kicker">RECORD A REPLY</div><.form
-                id="response-form"
-                for={%{}}
-                as={:response}
-                phx-submit="record_response"
-              >
-                <label>Reply<select name="response[status]"><option value="declined">
-                  {if @packet.funding_id, do: "Declined", else: "Returned with thanks"}
-                </option><option value="accepted">
-                  {if @packet.funding_id, do: "Awarded / accepted", else: "Accepted"}
-                </option><option value="withdrawn">
-                  Withdrawn
-                </option></select></label><label>Date<input
-                  type="date"
-                  name="response[date]"
-                  value={today()}
-                /></label><label>Notes<textarea
-                  name="response[notes]"
-                  rows="3"
-                  placeholder={
-                    if @packet.funding_id,
-                      do: "Decision, award details, or other notes",
-                      else: "A note to help future you remember"
-                  }
-                ></textarea></label>
-                <div :if={response_piece_ids(@packet) != []} class="corr-accepted-list">
-                  <span class="corr-kicker">IF ACCEPTED, WHICH PIECES?</span><input
-                    type="hidden"
-                    name="response[accepted_piece_ids][]"
-                    value=""
-                  /><label :for={id <- response_piece_ids(@packet)} class="corr-check"><input
-                    type="checkbox"
-                    name="response[accepted_piece_ids][]"
-                    value={id}
-                    checked
-                  /> {piece_name(@overview.pieces, id)}</label>
-                </div>
-                <button type="submit" class="corr-text-link">Record reply →</button>
-              </.form>
-            </div>
           </aside>
           <section
             :if={@packet && @packet_notes}
@@ -3035,7 +3015,20 @@ defmodule StillWeb.CorrespondenceLive do
       else: "ACCEPTED"
   end
 
+  defp packet_status_label(%{status: "declined", funding_id: nil}), do: "REJECTED"
   defp packet_status_label(packet), do: status_label(packet.status)
+
+  defp packet_status_options(packet) do
+    [
+      {if(packet.funding_id, do: "Awarded / accepted", else: "Accepted"), "accepted"},
+      {if(packet.funding_id, do: "Declined", else: "Rejected"), "declined"},
+      {"Withdrawn", "withdrawn"},
+      {"Awaiting response", "awaiting"},
+      {"Submitted", "submitted"}
+    ]
+    |> Enum.reject(fn {_, status} -> status == packet.status and status != "accepted" end)
+  end
+
   defp response_open?(%{status: status}) when status in ["submitted", "awaiting"], do: true
 
   defp response_open?(%{status: "accepted"} = packet),
@@ -3043,8 +3036,8 @@ defmodule StillWeb.CorrespondenceLive do
 
   defp response_open?(_), do: false
 
-  defp response_piece_ids(%{status: "accepted", piece_ids: ids, accepted_piece_ids: accepted}),
-    do: ids -- (accepted || [])
+  defp response_piece_ids(%{status: "accepted", piece_ids: ids, accepted_piece_ids: accepted})
+       when length(accepted) < length(ids), do: ids -- accepted
 
   defp response_piece_ids(%{piece_ids: ids}), do: ids
 
@@ -3116,10 +3109,18 @@ defmodule StillWeb.CorrespondenceLive do
 
   defp date(_), do: "date not recorded"
   defp today, do: Date.utc_today() |> Date.to_iso8601()
-  defp event_label(%{status: status}) when is_binary(status), do: status_label(status)
-  defp event_label(%{kind: "submitted"}), do: "SUBMITTED"
-  defp event_label(%{kind: "status"}), do: "STATUS UPDATED"
-  defp event_label(_), do: "REPLY RECORDED"
+
+  defp event_label(%{kind: "correction", status: status}, packet),
+    do: "STATUS CHANGED TO " <> event_status_label(status, packet)
+
+  defp event_label(%{status: status}, packet) when is_binary(status),
+    do: event_status_label(status, packet)
+
+  defp event_label(%{kind: "submitted"}, _), do: "SUBMITTED"
+  defp event_label(_, _), do: "REPLY RECORDED"
+
+  defp event_status_label("declined", %{funding_id: nil}), do: "REJECTED"
+  defp event_status_label(status, _), do: status_label(status)
 
   defp valid_web_url?(value) when is_binary(value) do
     case URI.parse(value) do
@@ -3137,7 +3138,7 @@ defmodule StillWeb.CorrespondenceLive do
   defp status_label("preparing"), do: "IN PREPARATION"
   defp status_label("submitted"), do: "SUBMITTED"
   defp status_label("awaiting"), do: "AWAITING RESPONSE"
-  defp status_label("declined"), do: "RETURNED"
+  defp status_label("declined"), do: "DECLINED"
   defp status_label("accepted"), do: "ACCEPTED"
   defp status_label("withdrawn"), do: "WITHDRAWN"
   defp status_label(status), do: status |> text() |> String.upcase()

@@ -11,6 +11,29 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/still"
 
+const NotebookIndexPosition = {
+  mounted() {
+    this.positionIndex()
+    this.indexResize = new ResizeObserver(() => this.positionIndex())
+    this.indexResize.observe(this.el)
+  },
+  updated() { this.positionIndex() },
+  destroyed() { this.indexResize.disconnect() },
+  positionIndex() {
+    const entry = this.el.dataset.entryId
+    if (entry === this.positionedEntry || !this.el.clientHeight) return
+
+    const active = this.el.querySelector('a[aria-current="page"]')
+    if (!active) return
+
+    const sidebar = this.el.getBoundingClientRect()
+    const link = active.getBoundingClientRect()
+    const midpoint = (this.el.clientHeight - link.height) / 2
+    this.el.scrollTop += link.top - sidebar.top - this.el.clientTop - midpoint
+    this.positionedEntry = entry
+  },
+}
+
 const hasTitle = draft => Object.prototype.hasOwnProperty.call(draft, "title")
 const normalizedTitle = title => typeof title === "string" && title.trim() !== "" ? title : null
 // Old browser drafts contain only a body. An unspecified title must not erase a List's title.
@@ -443,7 +466,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DraftRecovery, ReadRecovery, FileRecovery: AttentiveFileRecovery, LinkedWriting, WritingExports, PacketNotes, WritingFocus, CopyText, PassageAttention},
+  hooks: {...colocatedHooks, DraftRecovery, ReadRecovery, FileRecovery: AttentiveFileRecovery, LinkedWriting, WritingExports, PacketNotes, WritingFocus, CopyText, PassageAttention, NotebookIndexPosition},
 })
 
 liveSocket.connect()
