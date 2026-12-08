@@ -69,6 +69,48 @@ defmodule Still.Writing.Files do
     end)
   end
 
+  def create_notebook_section(location, notebook_id, name) when is_binary(name) do
+    name = String.trim(name)
+
+    with_location(location, fn active ->
+      with true <- valid_section_name?(name),
+           %Notebook{collection_scope: scope, relative_path: base} = notebook <-
+             Repo.get(Notebook, notebook_id),
+           true <- scope == active.scope and is_binary(base),
+           {:ok, path} <- safe_directory(active.folder, Path.join(base, name)),
+           :ok <- File.mkdir(path) do
+        section = file_section_key(notebook, Path.join([base, name, "page.txt"]))
+
+        case with :ok <- sync_dir(Path.dirname(path)),
+                  do: NotebookSections.register_section(notebook, section, name) do
+          {:ok, _} = result ->
+            result
+
+          error ->
+            File.rmdir(path)
+            error
+        end
+      else
+        false ->
+          {:error, "Use a section name without slashes or a leading dot, in a local notebook."}
+
+        nil ->
+          {:error, "That notebook is unavailable."}
+
+        {:error, :eexist} ->
+          {:error, "A folder with that section name already exists."}
+
+        {:error, reason} ->
+          {:error, folder_error(reason)}
+      end
+    end)
+  end
+
+  defp valid_section_name?(name) do
+    byte_size(name) in 1..200 and not String.starts_with?(name, ".") and
+      not String.contains?(name, ["/", "\\", <<0>>])
+  end
+
   defp register_folder_in(active, relative, attrs) do
     with {:ok, path} <- safe_directory(active.folder, relative),
          {:ok, stat} <- File.stat(path),

@@ -220,6 +220,70 @@ defmodule Still.Writing.NotebookSections do
     if Process.get(key), do: Process.put(key, %{})
   end
 
+  def register_section(%Notebook{} = notebook, section, name) do
+    known = Notebooks.get(notebook.key)
+
+    saved =
+      record(notebook.key) ||
+        %LocalRecord{
+          scope: notebook.collection_scope,
+          kind: "notebook_sections",
+          record_key: notebook.key,
+          data: %{}
+        }
+
+    order =
+      known.sections
+      |> Enum.reject(&Map.get(&1, :unplaced, false))
+      |> Enum.map(& &1.key)
+      |> Kernel.++([section])
+      |> Enum.uniq()
+
+    data =
+      saved.data
+      |> Map.update("labels", %{section => name}, &Map.put(&1, section, name))
+      |> Map.update("created", [section], &Enum.uniq(&1 ++ [section]))
+      |> Map.put("order", order)
+      |> Map.put("current", section)
+
+    case saved
+         |> LocalRecord.changeset(%{data: data})
+         |> Ecto.Changeset.optimistic_lock(:lock_version)
+         |> Repo.insert_or_update() do
+      {:ok, _} ->
+        invalidate_cache()
+        {:ok, section}
+
+      {:error, _} ->
+        {:error, "The section could not be recorded. Please try again."}
+    end
+  rescue
+    Ecto.StaleEntryError -> {:error, "The notebook changed elsewhere. Reopen it and try again."}
+  end
+
+  def with_created_sections(sections, settings) do
+    created =
+      for key <- settings["created"] || [],
+          not Enum.any?(sections, &(&1.key == key)),
+          do: %{
+            key: key,
+            label: get_in(settings, ["labels", key]),
+            count: 0,
+            entries: [],
+            unplaced: false
+          }
+
+    if created == [] do
+      sections
+    else
+      order = (settings["order"] || []) |> Enum.with_index() |> Map.new()
+
+      Enum.sort_by(sections ++ created, fn section ->
+        {Map.get(section, :unplaced, false), Map.get(order, section.key, map_size(order))}
+      end)
+    end
+  end
+
   def rename(key, section, label) when is_binary(label) do
     label = String.trim(label)
 

@@ -62,6 +62,26 @@ defmodule StillWeb.NotebookLive do
     end
   end
 
+  def handle_event("create_section", %{"name" => name}, socket) do
+    case socket.assigns.notebook do
+      %{managed: true, id: id, key: key} ->
+        case Still.Writing.Files.create_notebook_section(Storage.collection_location(), id, name) do
+          {:ok, _section} ->
+            {:noreply,
+             socket
+             |> assign(notebook: Writing.notebook(key), writing_menu_open: false)
+             |> put_flash(:info, "Section added. New Lists in this notebook will go there.")
+             |> push_event("room-focus", %{id: "page-content", clear_return: true})}
+
+          {:error, message} ->
+            {:noreply, put_flash(socket, :error, message)}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Open a local notebook to add a section.")}
+    end
+  end
+
   def handle_event("rename_section", %{"section" => key, "label" => label}, socket) do
     update_section(socket, fn notebook ->
       Still.Writing.NotebookSections.rename(notebook.key, key, label)
@@ -184,6 +204,19 @@ defmodule StillWeb.NotebookLive do
       return_list={@return_list}
     >
       <:writing_menu>
+        <details
+          :if={@notebook && Map.get(@notebook, :managed, false)}
+          id="add-section-details"
+          class="notebook-menu-details"
+          phx-mounted={JS.ignore_attributes(["open"])}
+        >
+          <summary>Add a section</summary>
+          <form id="new-notebook-section" phx-submit="create_section" class="still-form-panel">
+            <label>Section name <input name="name" required maxlength="200" /></label>
+            <button type="submit">Create section</button>
+          </form>
+        </details>
+
         <details
           id="add-notebook-details"
           class="notebook-menu-details"

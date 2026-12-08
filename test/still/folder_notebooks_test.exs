@@ -299,6 +299,27 @@ defmodule Still.FolderNotebooksTest do
              Files.save(location, Files.new(location), %{body: "Must not land elsewhere"})
   end
 
+  test "creates an empty current section and continues the notebook's numbering",
+       %{folder: root, location: location} do
+    {:ok, notebook} = Files.create_folder(location, "Notebook 1", %{label: "Notebook 1"})
+    {:ok, _} = Still.Writing.Notebooks.choose_current(notebook.id)
+    File.mkdir!(Path.join(root, "Notebook 1/Apr - Nov"))
+    File.write!(Path.join(root, "Notebook 1/Apr - Nov/155.txt"), "Earlier words")
+    assert {:ok, [_]} = Files.list(location)
+
+    assert {:error, _} = Files.create_notebook_section(location, notebook.id, "../Elsewhere")
+    assert {:ok, section} = Files.create_notebook_section(location, notebook.id, "December")
+    assert {:error, _} = Files.create_notebook_section(location, notebook.id, "December")
+    assert File.ls!(Path.join(root, "Notebook 1/December")) == []
+
+    assert %{current_section: ^section, sections: [_, %{label: "December", entries: []}]} =
+             Still.Writing.Notebooks.get(notebook.key)
+
+    assert {:ok, saved} = Files.save(location, Files.new(location), %{body: "New words"})
+    assert saved.relative_path == "Notebook 1/December/156_New_words.txt"
+    assert File.read!(Path.join(root, "Notebook 1/Apr - Nov/155.txt")) == "Earlier words"
+  end
+
   test "Scratch keeps exact words unnumbered and leaves the current notebook sequence alone", %{
     location: location,
     folder: root

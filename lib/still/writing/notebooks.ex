@@ -174,6 +174,8 @@ defmodule Still.Writing.Notebooks do
         []
       end
 
+    sections = Still.Writing.NotebookSections.with_created_sections(sections, settings)
+
     Map.merge(
       %{
         id: notebook.id,
@@ -185,6 +187,7 @@ defmodule Still.Writing.Notebooks do
         section_count: length(sections),
         sections: sections,
         unplaced_section: unplaced_key,
+        current_section: settings["current"] || notebook.key,
         current: notebook.current,
         numbered: notebook.numbered,
         series: notebook.series,
@@ -359,6 +362,8 @@ defmodule Still.Writing.Notebooks do
       else
         sections
       end
+
+    sections = Still.Writing.NotebookSections.with_created_sections(sections, settings)
 
     notebook = %{
       key: place.key,
