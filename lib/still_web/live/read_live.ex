@@ -76,7 +76,7 @@ defmodule StillWeb.ReadLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} room_color={@room_color} active="read">
+    <Layouts.app flash={@flash} room_color={@room_color} active="read" book_reader={@book != nil}>
       <section :if={!@book} class="read-library" aria-labelledby="read-title">
         <h1 id="read-title">Read</h1>
         <p :if={@missing?}>This book is no longer in the library.</p>
@@ -116,38 +116,98 @@ defmodule StillWeb.ReadLive do
         phx-hook="EpubReader"
         class="read-reader"
         data-position={Jason.encode!(@position)}
+        phx-mounted={
+          JS.ignore_attributes(["data-paper", "data-reading-mode", "data-contents-open", "style"])
+        }
       >
-        <aside class="read-sidebar">
-          <.link navigate={~p"/read"}>← Library</.link>
-          <h1>{@book["title"]}</h1>
-          <p :if={@book["author"]}>{@book["author"]}</p>
-          <form data-annotation-form>
-            <div class="read-actions">
-              <button type="submit" name="kind" value="bookmark">Bookmark</button>
-              <button type="submit" name="kind" value="favorite">Favorite passage</button>
-              <button type="submit" name="kind" value="highlight">Highlight selection</button>
-            </div>
-            <label for="reading-note">Reading note</label>
-            <textarea id="reading-note" name="note" maxlength="4000" rows="2"></textarea>
-            <button type="submit" name="kind" value="note">Save note</button>
-          </form>
-          <details open>
-            <summary>Contents</summary>
-            <ol>
-              <li :for={entry <- @book["toc"]}>
+        <header class="read-toolbar">
+          <.link navigate={~p"/read"} class="read-control">← Library</.link>
+          <h1 title={@book["title"]}>{@book["title"]}</h1>
+          <div class="read-tools">
+            <button
+              type="button"
+              class="read-control"
+              data-read-mode
+              aria-pressed="false"
+              phx-mounted={JS.ignore_attributes("aria-pressed")}
+            >Pages</button>
+            <button
+              type="button"
+              class="read-control"
+              data-read-drawer
+              aria-controls="read-contents"
+              aria-expanded="false"
+              phx-mounted={JS.ignore_attributes("aria-expanded")}
+            >Contents</button>
+            <form data-annotation-form class="read-bookmark">
+              <button type="submit" name="kind" value="bookmark" class="read-control">Bookmark</button>
+            </form>
+            <details class="read-mark-menu" phx-mounted={JS.ignore_attributes("open")}>
+              <summary class="read-control">Annotate</summary>
+              <form data-annotation-form class="read-mark-panel">
+                <div class="read-actions">
+                  <button type="submit" name="kind" value="highlight" class="read-control">Highlight</button>
+                  <button type="submit" name="kind" value="favorite" class="read-control">Favorite</button>
+                </div>
+                <details class="read-note" phx-mounted={JS.ignore_attributes("open")}>
+                  <summary class="read-control">Add a note</summary>
+                  <label for="reading-note" class="sr-only">Reading note</label>
+                  <textarea
+                    id="reading-note"
+                    name="note"
+                    maxlength="4000"
+                    rows="3"
+                    placeholder="Write a note…"
+                  ></textarea>
+                  <button type="submit" name="kind" value="note" class="read-control">Save note</button>
+                </details>
+              </form>
+            </details>
+            <details class="read-settings" phx-mounted={JS.ignore_attributes("open")}>
+              <summary class="read-control">Appearance</summary>
+              <div class="read-mark-panel">
+                <div class="read-type-controls" role="group" aria-label="Reading text size">
+                  <button
+                    type="button"
+                    class="read-control"
+                    data-read-size="-10"
+                    aria-label="Smaller text"
+                  >A−</button>
+                  <output id="read-text-size" phx-update="ignore" aria-live="polite">100%</output>
+                  <button
+                    type="button"
+                    class="read-control"
+                    data-read-size="10"
+                    aria-label="Larger text"
+                  >A+</button>
+                </div>
                 <button
                   type="button"
-                  data-jump-file={entry["file"]}
-                  data-jump-fragment={entry["fragment"]}
-                >
-                  {entry["label"]}
-                </button>
-              </li>
-            </ol>
-          </details>
-          <details open>
+                  class="read-control"
+                  data-read-paper
+                  aria-pressed="false"
+                  phx-mounted={JS.ignore_attributes("aria-pressed")}
+                >Light page</button>
+              </div>
+            </details>
+          </div>
+        </header>
+        <aside
+          id="read-contents"
+          hidden
+          class="read-drawer"
+          aria-labelledby="read-contents-title"
+          phx-mounted={JS.ignore_attributes("hidden")}
+        >
+          <header>
+            <h2 id="read-contents-title">Contents</h2>
+            <button type="button" class="read-control" data-close-contents>Close</button>
+          </header>
+          <p :if={@book["author"]} class="read-byline">{@book["author"]}</p>
+          <details class="read-saved" phx-mounted={JS.ignore_attributes("open")}>
             <summary>Saved passages</summary>
-            <ul>
+            <p :if={@annotations == []}>No saved passages yet.</p>
+            <ul role="list">
               <li :for={{id, mark} <- @annotations} data-reading-mark={Jason.encode!(mark)}>
                 <button type="button" data-jump-file={mark["file"]} data-jump-offset={mark["offset"]}>
                   {annotation_label(mark)}
@@ -156,6 +216,7 @@ defmodule StillWeb.ReadLive do
                 <p :if={mark["note"] != ""}>{mark["note"]}</p>
                 <button
                   type="button"
+                  class="read-control"
                   phx-click="remove-mark"
                   phx-value-id={id}
                   aria-label={"Remove " <> annotation_label(mark)}
@@ -163,17 +224,41 @@ defmodule StillWeb.ReadLive do
               </li>
             </ul>
           </details>
+          <ul class="read-contents" role="list">
+            <li :for={entry <- @book["toc"]}>
+              <button
+                type="button"
+                data-jump-file={entry["file"]}
+                data-jump-fragment={entry["fragment"]}
+              >
+                {entry["label"]}
+              </button>
+            </li>
+          </ul>
         </aside>
         <div class="read-pages" id={"pages-" <> @book["id"]} phx-update="ignore">
-          <iframe
-            :for={{file, index} <- Enum.with_index(@book["spine"], 1)}
-            title={"Section #{index} of #{@book["title"]}"}
-            data-file={file}
-            data-src={ReadContentController.asset_path(@book["id"], file)}
-            sandbox="allow-same-origin"
-            referrerpolicy="no-referrer"
-          ></iframe>
+          <div class="read-page-window">
+            <p class="read-page-message" role="status">Opening {@book["title"]}…</p>
+            <iframe
+              :for={{file, index} <- Enum.with_index(@book["spine"], 1)}
+              title={"Section #{index} of #{@book["title"]}"}
+              data-file={file}
+              data-src={ReadContentController.asset_path(@book["id"], file)}
+              sandbox="allow-same-origin"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
         </div>
+        <nav class="read-page-turns" aria-label="Page turns">
+          <button type="button" class="read-control" data-turn="-1">← Previous</button>
+          <output
+            class="read-page-status"
+            aria-live="polite"
+            phx-update="ignore"
+            id="read-page-status"
+          ></output>
+          <button type="button" class="read-control" data-turn="1">Next →</button>
+        </nav>
       </div>
     </Layouts.app>
     """

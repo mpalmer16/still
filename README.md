@@ -115,11 +115,13 @@ correspondence retains its exact submitted text.
 ### Read books
 
 Choose **Read → Add an EPUB** to copy an unencrypted EPUB into Still’s local
-library. Open its cover or title to read continuously, or jump to a section
-from **Contents**. Still remembers your last section and scroll position.
+library. Open its cover or title to read, or leave **Contents** open to jump
+between sections. Still remembers your reading position. Books open in **Pages**
+mode. Use **Pages** to switch to scrolling or **Appearance** to adjust the text
+size and switch between dark and light pages.
 
-Select text in the book to highlight it, mark it as a favorite passage, or
-attach a note. Bookmarks and notes can also mark your current place without a
+Select text in the book, then open **Annotate** to highlight it, mark it as a
+favorite passage, or attach a note. Bookmarks and notes can also mark your current place without a
 selection. **Saved passages** takes you back to those places.
 
 The reader uses the book’s HTML and bundled CSS, images, and supported fonts.

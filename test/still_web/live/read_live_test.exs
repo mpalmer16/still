@@ -5,7 +5,7 @@ defmodule StillWeb.ReadLiveTest do
   alias Still.Read
 
   @chapter """
-  <html><head><link rel="stylesheet" href="style.css" />
+  <html><head><title/><link rel="stylesheet" href="style.css" />
   <meta http-equiv="refresh" content="0;url=https://example.invalid/" />
   </head><body><p class="stanza" id="poem">first<br />&#160;second</p>
   <pre>   one
@@ -56,10 +56,12 @@ defmodule StillWeb.ReadLiveTest do
   test "imports through the library, resumes, and keeps reader marks", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/read")
 
+    bytes = epub()
+
     for _ <- 1..2 do
       upload =
         file_input(view, "#epub-import", :epub, [
-          %{name: "small.epub", content: epub(), type: "application/epub+zip"}
+          %{name: "small.epub", content: bytes, type: "application/epub+zip"}
         ])
 
       assert render_upload(upload, "small.epub") =~ "data-phx-done-refs"
@@ -76,6 +78,16 @@ defmodule StillWeb.ReadLiveTest do
     {:ok, reader, html} = live(conn, ~p"/read/books/#{id}")
     assert html =~ "sandbox=\"allow-same-origin\""
     assert html =~ "First poem"
+    assert has_element?(reader, ".read-toolbar [data-read-drawer]", "Contents")
+
+    assert has_element?(
+             reader,
+             "aside.read-drawer[hidden] .read-contents button",
+             "First poem"
+           )
+
+    assert has_element?(reader, ".read-toolbar details.read-note:not([open]) textarea")
+    assert has_element?(reader, "[data-read-paper][aria-pressed=false]", "Light page")
 
     location = %{"file" => "Book/Poems.xhtml", "offset" => 35}
     render_hook(reader, "position", location)

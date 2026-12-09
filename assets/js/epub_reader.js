@@ -70,9 +70,76 @@ export const EpubReader = {
       this.observer.observe(frame)
     }
 
+    this.drawer = this.el.querySelector(".read-drawer")
+    this.contentsButton = this.el.querySelector("[data-read-drawer]")
+    this.typeOutput = this.el.querySelector("#read-text-size")
+    this.textSize = 100
+    try {
+      const value = Number(localStorage.getItem("still-read-text-size"))
+      if (value >= 80 && value <= 160) this.textSize = value
+    } catch {}
+    this.typeOutput.textContent = this.textSize + "%"
+    try { this.setContents(localStorage.getItem("still-read-contents") === "open") } catch {}
+    this.toolbar = this.el.querySelector(".read-toolbar")
+    this.paperButton = this.el.querySelector("[data-read-paper]")
+    let light = false
+    try { light = localStorage.getItem("still-read-paper") === "light" } catch {}
+    this.setPaper(light)
+    this.pageWindow = this.el.querySelector(".read-page-window")
+    this.modeButton = this.el.querySelector("[data-read-mode]")
+    this.pageStatus = this.el.querySelector(".read-page-status")
+    this.turnButtons = Array.from(this.el.querySelectorAll("[data-turn]"))
+    let pages = true
+    try { pages = localStorage.getItem("still-read-mode") !== "scroll" } catch {}
+    this.setPageMode(pages)
+
+    this.viewportResize = new ResizeObserver(() => {
+      this.el.style.setProperty("--read-toolbar-edge", this.toolbar.offsetHeight + "px")
+      const current = this.documents.get(this.pageFrame)
+      if (this.paged && current) current.fit()
+    })
+    this.viewportResize.observe(this.toolbar)
+    this.viewportResize.observe(this.pageWindow)
+    this.pageKeys = event => {
+      if (!this.paged || event.defaultPrevented ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.target.closest?.("input, textarea, button, summary, .read-drawer, [contenteditable]")) return
+      const direction = {ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1}[event.key]
+      if (!direction) return
+      event.preventDefault()
+      this.turnPage(direction)
+    }
+    document.addEventListener("keydown", this.pageKeys, {signal})
+    const releaseScrollPlace = event => {
+      if (!this.paged && !event.target.closest?.(".read-toolbar, .read-drawer")) {
+        this.scrollPlace = null
+      }
+    }
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      document.addEventListener(type, releaseScrollPlace, {signal, passive: true})
+    }
+    this.releaseScrollPlace = releaseScrollPlace
+
     this.el.addEventListener("click", event => {
+      if (event.target.closest("[data-read-mode]")) this.togglePageMode()
+      const turn = event.target.closest("[data-turn]")
+      if (turn) this.turnPage(Number(turn.dataset.turn))
+      if (event.target.closest("[data-read-drawer]")) this.setContents(this.drawer.hidden)
+      if (event.target.closest("[data-close-contents]")) {
+        this.setContents(false)
+        this.contentsButton.focus()
+      }
+      const size = event.target.closest("[data-read-size]")
+      if (size) this.changeTextSize(Number(size.dataset.readSize))
+      if (event.target.closest("[data-read-paper]")) {
+        const light = this.el.dataset.paper !== "light"
+        this.setPaper(light)
+        try { localStorage.setItem("still-read-paper", light ? "light" : "dark") } catch {}
+      }
       const button = event.target.closest("[data-jump-file]")
-      if (button) this.jump(button.dataset.jumpFile, button.dataset.jumpFragment, Number(button.dataset.jumpOffset || 0))
+      if (button) {
+        this.jump(button.dataset.jumpFile, button.dataset.jumpFragment, Number(button.dataset.jumpOffset || 0))
+      }
     }, {signal})
 
     this.el.addEventListener("mousedown", event => {
@@ -84,13 +151,14 @@ export const EpubReader = {
       event.preventDefault()
       const kind = event.submitter?.value
       const selected = this.selected
-      const position = selected || this.visiblePosition()
+      const position = kind === "bookmark" ? this.visiblePosition() : selected || this.visiblePosition()
       const note = kind === "note" ? event.target.elements.note.value : ""
       if (!kind || !position) return
 
       this.pushEvent("annotate", {...position, kind, note}, ({saved}) => {
         if (saved && kind === "note" && note.trim() && event.target.elements.note.value === note) {
           event.target.elements.note.value = ""
+          event.target.closest(".read-mark-menu").open = false
         }
       })
     }, {signal})
@@ -106,10 +174,14 @@ export const EpubReader = {
 
     const resume = JSON.parse(this.el.dataset.position)
     if (resume) this.jump(resume.file, null, resume.offset)
-    else if (this.frames[0]) this.load(this.frames[0])
+    else if (this.frames[0]) {
+      if (this.paged) this.jump(this.frames[0].dataset.file, null, 0)
+      else this.load(this.frames[0])
+    }
   },
 
   updated() {
+    if (this.paged && !this.pending) this.showPage(this.pageOffset)
     for (const [frame, {doc}] of this.documents) this.paint(frame, doc)
   },
 
@@ -117,6 +189,7 @@ export const EpubReader = {
     clearTimeout(this.timer)
     this.listeners.abort()
     this.observer.disconnect()
+    this.viewportResize.disconnect()
     for (const {resize} of this.documents.values()) resize.disconnect()
   },
 
@@ -134,12 +207,29 @@ export const EpubReader = {
     const signal = this.listeners.signal
 
     const style = doc.createElement("style")
-    style.textContent = "::highlight(still-passages) { background: #ffe3a1; color: #24201c; }"
+    style.textContent = `
+      html.still-dark-page { color-scheme: dark; color: #111; }
+      html.still-dark-page, html.still-dark-page body { background-color: transparent !important; }
+      html.still-dark-page :is(img, svg, image) { filter: invert(1) hue-rotate(180deg); }
+      html.still-cover img { max-height: var(--still-cover-height); max-width: 100%; width: auto; height: auto !important; object-fit: contain; }
+      ::highlight(still-passages) { background: #ffe3a1; color: #24201c; }
+    `
+    doc.documentElement.classList.toggle("still-dark-page", this.el.dataset.paper !== "light")
     doc.head.append(style)
 
+    const hasText = textNodes(doc).some(node => node.data.trim())
+    const hasImages = Array.from(doc.images).some(img => img.naturalWidth > 0)
+    const hasBackground = [doc.documentElement, doc.body].some(node =>
+      doc.defaultView.getComputedStyle(node).backgroundImage !== "none")
+    const blank = !hasText && !hasImages && !hasBackground
+
     const fit = () => {
+      doc.documentElement.classList.toggle("still-cover", this.paged && !hasText && hasImages)
+      doc.documentElement.style.setProperty("--still-cover-height", Math.max(64, this.pageWindow.clientHeight - 24) + "px")
+      doc.body.style.zoom = hasText ? this.textSize + "%" : ""
       const height = Math.ceil(doc.body.getBoundingClientRect().bottom + (parseFloat(doc.defaultView.getComputedStyle(doc.body).marginBottom) || 0))
       frame.style.height = Math.max(64, height) + "px"
+      if (this.paged && this.pageFrame === frame && !this.pending) this.showPage(this.pageOffset)
     }
 
     const resize = new ResizeObserver(fit)
@@ -151,12 +241,17 @@ export const EpubReader = {
       if (this.pending?.file === frame.dataset.file) this.finishJump(frame, doc)
     })
 
+    doc.addEventListener("keydown", this.pageKeys, {signal})
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      doc.addEventListener(type, this.releaseScrollPlace, {signal, passive: true})
+    }
+
     doc.addEventListener("selectionchange", () => {
       const selection = selectionIn(doc)
       if (selection) {
         this.selected = {file: frame.dataset.file, offset: Math.max(0, Math.round(selection.top)),
           quote: selection.quote, start: selection.start}
-      } else if (this.selected?.file === frame.dataset.file) {
+      } else if (doc.hasFocus() && this.selected?.file === frame.dataset.file) {
         this.selected = null
       }
     }, {signal})
@@ -170,7 +265,7 @@ export const EpubReader = {
       if (link.dataset.bookFile) this.jump(link.dataset.bookFile, link.dataset.bookFragment, 0)
     }, {signal})
 
-    this.documents.set(frame, {doc, resize})
+    this.documents.set(frame, {doc, resize, fit, blank})
     this.paint(frame, doc)
     if (this.pending?.file === frame.dataset.file && !doc.fonts) this.finishJump(frame, doc)
   },
@@ -180,28 +275,133 @@ export const EpubReader = {
     highlight(doc, marks.filter(mark => mark.file === frame.dataset.file && mark.kind !== "bookmark"))
   },
 
-  jump(file, fragment, offset) {
+  jump(file, fragment, offset, direction = 1) {
     const frame = this.frameByFile.get(file)
     if (!frame) return
-    this.pending = {file, fragment, offset}
+    this.pending = {file, fragment, offset, direction}
+    this.pageWindow.toggleAttribute("data-waiting", this.paged)
+    this.pageMessage("Opening section…")
+    if (this.paged) {
+      this.pageFrame?.removeAttribute("data-current-page")
+      this.pageFrame = frame
+      frame.setAttribute("data-current-page", "")
+      this.pageWindow.style.setProperty("--read-page-offset", "0px")
+    }
     const ready = this.documents.get(frame)
     if (ready) this.finishJump(frame, ready.doc)
     else this.load(frame)
   },
 
   finishJump(frame, doc) {
-    const {fragment, offset} = this.pending
+    const {fragment, offset, direction} = this.pending
+    const section = this.documents.get(frame)
+    if (this.paged && section?.blank) {
+      const index = this.frames.indexOf(frame)
+      const next = this.frames[index + direction]
+      if (next) return this.jump(next.dataset.file, null, direction < 0 ? Infinity : 0, direction)
+      this.pageMessage("This section has no visible content.")
+    } else {
+      this.pageWindow.removeAttribute("data-waiting")
+    }
     const anchor = fragment && (doc.getElementById(fragment) || doc.getElementsByName(fragment)[0])
+    this.documents.get(frame)?.fit()
     const top = anchor ? anchor.getBoundingClientRect().top : offset
-    window.scrollTo(0, window.scrollY + frame.getBoundingClientRect().top + top - 24)
+    if (this.paged) {
+      this.showPage(top)
+    } else {
+      this.scrollPlace = {file: frame.dataset.file, offset: Math.max(0, Math.round(top))}
+      window.scrollTo(0, window.scrollY + frame.getBoundingClientRect().top + top - this.readingEdge())
+    }
     this.pending = null
     this.save()
   },
 
   visiblePosition() {
-    const target = this.frames.find(frame => frame.getBoundingClientRect().bottom > 32)
+    if (this.paged) {
+      return this.pageFrame && !this.pending
+        ? {file: this.pageFrame.dataset.file, offset: Math.round(this.pageOffset)}
+        : null
+    }
+    if (this.scrollPlace) return this.scrollPlace
+    const edge = this.readingEdge()
+    const target = this.frames.find(frame => frame.getBoundingClientRect().bottom > edge + 2)
     if (!target || !this.documents.has(target)) return null
-    return {file: target.dataset.file, offset: Math.max(0, Math.round(24 - target.getBoundingClientRect().top))}
+    return {file: target.dataset.file, offset: Math.max(0, Math.round(edge - target.getBoundingClientRect().top))}
+  },
+
+  pageMessage(text) {
+    this.pageWindow.querySelector(".read-page-message").textContent = text
+  },
+
+  setContents(open) {
+    this.drawer.hidden = !open
+    this.el.toggleAttribute("data-contents-open", open)
+    this.contentsButton.setAttribute("aria-expanded", String(open))
+    try { localStorage.setItem("still-read-contents", open ? "open" : "closed") } catch {}
+  },
+
+  changeTextSize(delta) {
+    const previous = this.textSize
+    const place = this.visiblePosition()
+    this.textSize = Math.max(80, Math.min(160, this.textSize + delta))
+    this.typeOutput.textContent = this.textSize + "%"
+    try { localStorage.setItem("still-read-text-size", String(this.textSize)) } catch {}
+    for (const {fit} of this.documents.values()) fit()
+    if (place) this.jump(place.file, null, place.offset * this.textSize / previous)
+  },
+
+  setPageMode(pages) {
+    this.paged = pages
+    this.el.dataset.readingMode = pages ? "pages" : "scroll"
+    this.modeButton.setAttribute("aria-pressed", String(pages))
+  },
+
+  togglePageMode() {
+    const place = this.visiblePosition() || this.pending || {file: this.frames[0]?.dataset.file, offset: 0}
+    this.setPageMode(!this.paged)
+    try { localStorage.setItem("still-read-mode", this.paged ? "pages" : "scroll") } catch {}
+    if (place.file) this.jump(place.file, place.fragment, place.offset)
+  },
+
+  lastPageOffset() {
+    return Math.max(0, this.pageFrame.offsetHeight - this.pageWindow.clientHeight)
+  },
+
+  showPage(offset = 0) {
+    if (!this.pageFrame) return
+    this.pageOffset = Math.round(Math.max(0, Math.min(offset, this.lastPageOffset())))
+    this.pageWindow.style.setProperty("--read-page-offset", this.pageOffset + "px")
+    const index = this.frames.indexOf(this.pageFrame)
+    this.pageStatus.textContent = `Section ${index + 1} of ${this.frames.length}`
+    this.turnButtons[0].disabled = index === 0 && this.pageOffset === 0
+    this.turnButtons[1].disabled = index === this.frames.length - 1 && this.pageOffset >= this.lastPageOffset()
+  },
+
+  turnPage(direction) {
+    if (!this.pageFrame || this.pending) return
+    const last = this.lastPageOffset()
+    const atEdge = direction < 0 ? this.pageOffset === 0 : this.pageOffset >= last
+    if (atEdge) {
+      const next = this.frames[this.frames.indexOf(this.pageFrame) + direction]
+      if (next) this.jump(next.dataset.file, null, direction < 0 ? Infinity : 0, direction)
+    } else {
+      // Keep a little overlap so a line at the bottom remains readable on the next page.
+      const step = Math.max(1, this.pageWindow.clientHeight - 32)
+      this.showPage(this.pageOffset + direction * step)
+      this.save()
+    }
+  },
+
+  setPaper(light) {
+    this.el.dataset.paper = light ? "light" : "dark"
+    this.paperButton.setAttribute("aria-pressed", String(light))
+    for (const {doc} of this.documents.values()) {
+      doc.documentElement.classList.toggle("still-dark-page", !light)
+    }
+  },
+
+  readingEdge() {
+    return this.toolbar.offsetHeight + 12
   },
 
   save() {

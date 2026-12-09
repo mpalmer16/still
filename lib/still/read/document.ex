@@ -9,7 +9,14 @@ defmodule Still.Read.Document do
   @discard ~w(script iframe frame frameset object embed applet template noscript audio video source meta base)
 
   def render(bytes, file, asset_path) do
-    document = bytes |> LazyHTML.from_document() |> LazyHTML.to_tree()
+    # EPUB XHTML allows an empty title. In HTML, <title/> would consume the
+    # rest of the document as title text, including a cover image.
+    document =
+      bytes
+      |> String.replace(~r/<title\s*\/>/i, "<title></title>")
+      |> LazyHTML.from_document()
+      |> LazyHTML.to_tree()
+
     ["<!doctype html>", render_nodes(document, file, asset_path)]
   end
 
