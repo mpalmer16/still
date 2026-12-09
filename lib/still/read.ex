@@ -1,0 +1,179 @@
+defmodule Still.Read do
+  @moduledoc "The local EPUB library and reading records."
+
+  import Ecto.Query
+  alias Still.{LocalRecord, Repo}
+  alias Still.Read.{Archive, Epub}
+
+  @scope "read"
+
+  def upload_limit, do: Archive.file_limit()
+
+  def import_file(path) do
+    with {:ok, %{size: size}} <- File.stat(path),
+         true <- size <= upload_limit(),
+         {:ok, bytes} <- File.read(path),
+         {:ok, data, resources} <- Epub.parse(bytes) do
+      id = Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)
+
+      Repo.transact(fn ->
+        case insert("book", id, data, bytes,
+               on_conflict: :nothing,
+               conflict_target: [:scope, :kind, :record_key]
+             ) do
+          {:ok, %{id: nil}} ->
+            {:ok, get(id)}
+
+          {:ok, _} ->
+            Enum.each(resources, fn {file, {type, content}} ->
+              insert!("resource", id <> "/" <> file, %{"type" => type}, content)
+            end)
+
+            {:ok, get(id)}
+
+          error ->
+            error
+        end
+      end)
+    else
+      false -> {:error, :size}
+      error -> error
+    end
+  end
+
+  def library do
+    from(record in LocalRecord,
+      where: record.scope == @scope and record.kind == "book",
+      select: {record.record_key, record.data},
+      order_by: [desc: record.id]
+    )
+    |> Repo.all()
+    |> Enum.map(fn {id, data} -> Map.put(data, "id", id) end)
+  end
+
+  def get(id) do
+    case from(record in LocalRecord,
+           where: record.scope == @scope and record.kind == "book" and record.record_key == ^id,
+           select: record.data
+         )
+         |> Repo.one() do
+      nil -> nil
+      data -> Map.put(data, "id", id)
+    end
+  end
+
+  def resource(id, file) do
+    key = id <> "/" <> file
+
+    case Repo.get_by(LocalRecord, scope: @scope, kind: "resource", record_key: key) do
+      %LocalRecord{bytes: bytes, data: %{"type" => type}} -> {:ok, type, bytes}
+      nil -> :error
+    end
+  end
+
+  def position(id) do
+    case Repo.get_by(LocalRecord, scope: @scope, kind: "position", record_key: id) do
+      nil -> nil
+      record -> record.data
+    end
+  end
+
+  def save_position(id, params) do
+    with {:ok, location} <- location(id, params) do
+      attrs = [
+        on_conflict: {:replace, [:data, :updated_at]},
+        conflict_target: [:scope, :kind, :record_key]
+      ]
+
+      insert("position", id, location, nil, attrs)
+    end
+  end
+
+  def annotations(id) do
+    from(record in LocalRecord,
+      where: record.scope == ^id and record.kind == "read_annotation",
+      order_by: [desc: record.id],
+      select: {record.id, record.data}
+    )
+    |> Repo.all()
+  end
+
+  def annotate(id, %{"kind" => kind} = params)
+      when kind in ~w(bookmark favorite highlight note) do
+    with {:ok, location} <- location(id, params),
+         quote when is_binary(quote) <- Map.get(params, "quote", ""),
+         note when is_binary(note) <- Map.get(params, "note", ""),
+         true <- byte_size(quote) <= 16_000 and byte_size(note) <= 16_000,
+         true <- kind != "highlight" or quote != "",
+         true <- kind != "note" or String.trim(note) != "" do
+      start = integer(params["start"], 0, 16_000_000)
+
+      data =
+        Map.merge(location, %{"kind" => kind, "quote" => quote, "note" => note, "start" => start})
+
+      %LocalRecord{}
+      |> LocalRecord.changeset(%{
+        scope: id,
+        kind: "read_annotation",
+        record_key: Ecto.UUID.generate(),
+        data: data
+      })
+      |> Repo.insert()
+    else
+      _ -> {:error, :annotation}
+    end
+  end
+
+  def annotate(_, _), do: {:error, :annotation}
+
+  def delete_annotation(book, id) do
+    with {id, ""} <- Integer.parse(id),
+         %LocalRecord{} = record <-
+           Repo.get_by(LocalRecord, id: id, scope: book, kind: "read_annotation") do
+      Repo.delete(record)
+    else
+      _ -> {:error, :annotation}
+    end
+  end
+
+  defp location(id, %{"file" => file, "offset" => offset}) when is_binary(file) do
+    with %{"spine" => spine} <- get(id),
+         true <- file in spine,
+         position when is_integer(position) <- integer(offset, 0, 1_000_000) do
+      {:ok, %{"file" => file, "offset" => position}}
+    else
+      _ -> {:error, :position}
+    end
+  end
+
+  defp location(_, _), do: {:error, :position}
+
+  defp integer(value, low, high) when is_integer(value) and value >= low and value <= high,
+    do: value
+
+  defp integer(_, _, _), do: nil
+
+  defp insert(kind, key, data, bytes, opts) do
+    %LocalRecord{}
+    |> LocalRecord.changeset(%{
+      scope: @scope,
+      kind: kind,
+      record_key: key,
+      data: data,
+      bytes: bytes
+    })
+    |> Repo.insert(opts)
+  end
+
+  defp insert!(kind, key, data, bytes) do
+    %LocalRecord{}
+    |> LocalRecord.changeset(%{
+      scope: @scope,
+      kind: kind,
+      record_key: key,
+      data: data,
+      bytes: bytes
+    })
+    |> Repo.insert!()
+  end
+end

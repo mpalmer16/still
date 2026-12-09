@@ -864,7 +864,7 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let importCopy = CorrespondenceNavigationPolicy.importPanelCopy(for: frameURL)
         panel.title = importCopy.title
         panel.message = importCopy.message
-        panel.allowedContentTypes = [.json]
+        panel.allowedContentTypes = CorrespondenceNavigationPolicy.isEPUBImport(frameURL) ? [.epub] : [.json]
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false

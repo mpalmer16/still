@@ -112,6 +112,21 @@ Hover over a notebook title, or focus it with the keyboard, for **Read**,
 removing that List's local text file and saved earlier words. Submitted
 correspondence retains its exact submitted text.
 
+### Read books
+
+Choose **Read → Add an EPUB** to copy an unencrypted EPUB into Still’s local
+library. Open its cover or title to read continuously, or jump to a section
+from **Contents**. Still remembers your last section and scroll position.
+
+Select text in the book to highlight it, mark it as a favorite passage, or
+attach a note. Bookmarks and notes can also mark your current place without a
+selection. **Saved passages** takes you back to those places.
+
+The reader uses the book’s HTML and bundled CSS, images, and supported fonts.
+It blocks book scripts and external requests. It is designed for reflowable EPUBs.
+Imports accept one file at a time, up to 24 MiB compressed and 96 MiB expanded.
+The verified database backup includes imported books and reading records.
+
 ### Make room for what comes next
 
 **Next** holds things you want to do or keep in view. Open **Correspondence → Next**

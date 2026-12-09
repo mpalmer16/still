@@ -15,6 +15,10 @@ defmodule StillWeb.Router do
   end
 
   scope "/", StillWeb do
+    get "/read-content/:id/*path", ReadContentController, :show
+  end
+
+  scope "/", StillWeb do
     pipe_through :browser
 
     get "/threads", RetiredFeatureController, :index
@@ -25,6 +29,8 @@ defmodule StillWeb.Router do
       live "/", WritingLive, :now
       live "/list", WritingLive, :new
       live "/w/:id", EntryLive, :show
+      live "/read", ReadLive, :library
+      live "/read/books/:id", ReadLive, :book
       live "/read/:id", EntryLive, :read
       live "/before", EntryLive, :before
       live "/wander", EntryLive, :wander

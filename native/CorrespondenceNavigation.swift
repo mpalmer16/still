@@ -42,7 +42,15 @@ enum CorrespondenceNavigationPolicy {
         isManuscriptExport(url) || isJSONSchemaDownload(url)
     }
 
+    static func isEPUBImport(_ url: URL) -> Bool {
+        url.pathComponents.filter { $0 != "/" } == ["read"]
+    }
+
     static func importPanelCopy(for url: URL) -> (title: String, message: String) {
+        if isEPUBImport(url) {
+            return ("Add an EPUB", "Choose an EPUB to copy into your Still library.")
+        }
+
         let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count >= 2, parts[0] == "correspondence" else {
             return ("Import JSON", "Choose a JSON file to review before adding anything in Still.")

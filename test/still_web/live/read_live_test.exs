@@ -1,0 +1,157 @@
+defmodule StillWeb.ReadLiveTest do
+  use StillWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  alias Still.Read
+
+  @chapter """
+  <html><head><link rel="stylesheet" href="style.css" />
+  <meta http-equiv="refresh" content="0;url=https://example.invalid/" />
+  </head><body><p class="stanza" id="poem">first<br />&#160;second</p>
+  <pre>   one
+
+     two</pre>
+  <script>throw Error()</script><img src="https://example.invalid/cover.jpg" onerror="throw Error()" />
+  <a href="https://example.invalid/">outside</a></body></html>
+  """
+
+  defp epub(extra \\ %{}) do
+    files =
+      Map.merge(
+        %{
+          "mimetype" => "application/epub+zip",
+          "META-INF/container.xml" =>
+            ~s(<container><rootfile full-path="Book/book.opf"/></container>),
+          "Book/book.opf" => """
+          <package xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <metadata><dc:title>Small Poems</dc:title><dc:creator>A Writer</dc:creator></metadata>
+            <manifest>
+              <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+              <item id="poems" href="Poems.xhtml" media-type="application/xhtml+xml"/>
+              <item id="css" href="style.css" media-type="text/css"/>
+              <item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/>
+            </manifest>
+            <spine><itemref idref="poems"/></spine>
+          </package>
+          """,
+          "Book/nav.xhtml" =>
+            ~s(<html xmlns:epub="http://www.idpf.org/2007/ops"><nav epub:type="toc"><a href="Poems.xhtml#poem">First poem</a></nav></html>),
+          "Book/Poems.xhtml" => @chapter,
+          "Book/style.css" => ".stanza { margin-left: 3em; }",
+          "Book/cover.png" => <<137, 80, 78, 71>>
+        },
+        extra
+      )
+
+    {:ok, {_, bytes}} =
+      :zip.create(
+        ~c"small.epub",
+        Enum.map(files, fn {name, data} -> {String.to_charlist(name), data} end),
+        [:memory]
+      )
+
+    bytes
+  end
+
+  test "imports through the library, resumes, and keeps reader marks", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/read")
+
+    for _ <- 1..2 do
+      upload =
+        file_input(view, "#epub-import", :epub, [
+          %{name: "small.epub", content: epub(), type: "application/epub+zip"}
+        ])
+
+      assert render_upload(upload, "small.epub") =~ "data-phx-done-refs"
+      assert render_submit(view, "import") =~ "Small Poems"
+    end
+
+    assert [book] = Read.library()
+    id = book["id"]
+    assert book["cover"] == "Book/cover.png"
+
+    assert [%{"file" => "Book/Poems.xhtml", "fragment" => "poem", "label" => "First poem"}] =
+             book["toc"]
+
+    {:ok, reader, html} = live(conn, ~p"/read/books/#{id}")
+    assert html =~ "sandbox=\"allow-same-origin\""
+    assert html =~ "First poem"
+
+    location = %{"file" => "Book/Poems.xhtml", "offset" => 35}
+    render_hook(reader, "position", location)
+    assert Read.position(id) == location
+
+    for kind <- ~w(bookmark favorite highlight note) do
+      render_hook(
+        reader,
+        "annotate",
+        Map.merge(location, %{
+          "kind" => kind,
+          "quote" => "first",
+          "start" => 0,
+          "note" => "Return here."
+        })
+      )
+    end
+
+    assert length(Read.annotations(id)) == 4
+    {:ok, reopened, html} = live(conn, ~p"/read/books/#{id}")
+    assert html =~ "Return here."
+    assert html =~ "&quot;offset&quot;:35"
+
+    [{mark, _} | _] = Read.annotations(id)
+    render_click(reopened, "remove-mark", %{"id" => to_string(mark)})
+    assert length(Read.annotations(id)) == 3
+    assert {:error, :position} = Read.save_position(id, %{"file" => "../other", "offset" => 0})
+
+    path = StillWeb.ReadContentController.asset_path(id, "Book/Poems.xhtml")
+    response = get(conn, path)
+    assert [policy] = get_resp_header(response, "content-security-policy")
+    assert policy =~ "script-src 'none'"
+    assert policy =~ "default-src 'none'"
+    assert policy =~ "sandbox allow-same-origin"
+    assert policy =~ "/read-content/#{id}/"
+
+    html = html_response(response, 200)
+    assert html =~ "first<br>"
+    assert html =~ "\u00a0second"
+    assert html =~ "   one\n\n   two"
+    assert html =~ "style.css"
+    refute html =~ "example.invalid"
+    refute html =~ "<script"
+    refute html =~ "onerror"
+
+    assert get(conn, StillWeb.ReadContentController.asset_path(id, "Book/style.css"))
+           |> response(200) == ".stanza { margin-left: 3em; }"
+  end
+
+  test "rejects traversal, encrypted files, and invalid metadata" do
+    assert {:error, :archive} = Still.Read.Epub.parse(epub(%{"../outside" => "text"}))
+
+    assert {:error, :encrypted} =
+             Still.Read.Epub.parse(epub(%{"META-INF/encryption.xml" => "<encryption/>"}))
+
+    assert {:error, :epub} =
+             Still.Read.Epub.parse(
+               epub(%{
+                 "Book/book.opf" =>
+                   "<!DOCTYPE package [<!ENTITY x SYSTEM 'file:///tmp/test'>]><package/>"
+               })
+             )
+
+    assert {:error, :archive} = Still.Read.Epub.parse("not a zip")
+    assert Read.library() == []
+  end
+
+  test "checks expanded lengths even if a ZIP directory advertises a smaller member" do
+    {:ok, {_, bytes}} =
+      :zip.create(~c"size.zip", [{~c"data.txt", String.duplicate("a", 80_000)}], [:memory])
+
+    {offset, _} = :binary.match(bytes, <<"PK", 1, 2>>)
+    size_offset = offset + 24
+    <<before::binary-size(^size_offset), _::32, rest::binary>> = bytes
+
+    assert {:error, :archive} =
+             Still.Read.Archive.open(<<before::binary, 5::little-32, rest::binary>>)
+  end
+end

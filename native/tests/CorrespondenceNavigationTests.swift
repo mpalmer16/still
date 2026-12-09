@@ -19,6 +19,8 @@ struct CorrespondenceNavigationTests {
         let fundingImport = URL(string: "http://localhost:4040/correspondence/funding/import")!
         let calendarImport = URL(string: "http://localhost:4040/correspondence/calendar/import")!
         let placesImport = URL(string: "http://localhost:4040/correspondence/journals/import")!
+        let read = URL(string: "http://localhost:4040/read")!
+        let reader = URL(string: "http://localhost:4040/read/books/123")!
         let genericImport = URL(string: "http://localhost:4040/import")!
 
         precondition(CorrespondenceNavigationPolicy.decide(local, localPort: 4040, userInitiated: false) == .allowInApp)
@@ -53,6 +55,10 @@ struct CorrespondenceNavigationTests {
         precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: calendarImport).title == "Import Calendar Events")
         precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: placesImport).title == "Import Places")
         precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: genericImport).title == "Import JSON")
+        precondition(CorrespondenceNavigationPolicy.isEPUBImport(read))
+        precondition(!CorrespondenceNavigationPolicy.isEPUBImport(reader))
+        precondition(!CorrespondenceNavigationPolicy.isEPUBImport(fundingImport))
+        precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: read).title == "Add an EPUB")
         print("Correspondence navigation checks passed: local routes, manuscript and schema attachments, page-specific JSON imports, deliberate web links, and blocked schemes/redirects.")
     }
 }

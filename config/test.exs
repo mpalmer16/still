@@ -4,7 +4,10 @@ import Config
 config :still, :fetch_place_icons, false
 
 # Tests never read the user's machine-local backup settings.
-config :still, :storage_state_directory, Path.expand("../tmp/storage-test-state", __DIR__)
+config :still,
+       :storage_state_directory,
+       System.get_env("STILL_LOCAL_STATE_DIRECTORY") ||
+         Path.expand("../tmp/storage-test-state", __DIR__)
 
 # Configure your database
 #
@@ -12,7 +15,7 @@ config :still, :storage_state_directory, Path.expand("../tmp/storage-test-state"
 # to provide built-in test partitioning in CI environment.
 # Run `mix help test` for more information.
 config :still, Still.Repo,
-  database: Path.expand("../still_test.db", __DIR__),
+  database: System.get_env("STILL_DATABASE_PATH") || Path.expand("../still_test.db", __DIR__),
   pool_size: 5,
   pool: Ecto.Adapters.SQL.Sandbox
 

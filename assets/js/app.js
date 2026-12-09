@@ -1,3 +1,5 @@
+import {EpubReader} from "./epub_reader"
+
 import {WritingFocus} from "./writing_focus"
 import {FileRecovery} from "./file_recovery"
 import {LinkedWriting} from "./linked_writing"
@@ -466,7 +468,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DraftRecovery, ReadRecovery, FileRecovery: AttentiveFileRecovery, LinkedWriting, WritingExports, PacketNotes, WritingFocus, CopyText, PassageAttention, NotebookIndexPosition},
+  hooks: {...colocatedHooks, EpubReader, DraftRecovery, ReadRecovery, FileRecovery: AttentiveFileRecovery, LinkedWriting, WritingExports, PacketNotes, WritingFocus, CopyText, PassageAttention, NotebookIndexPosition},
 })
 
 liveSocket.connect()

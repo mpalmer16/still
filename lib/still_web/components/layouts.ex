@@ -94,6 +94,11 @@ defmodule StillWeb.Layouts do
               class={if(@active == "pages", do: "nav-active", else: nil)}
             >Find</.link>
             <.link
+              navigate={~p"/read"}
+              aria-current={if @active == "read", do: "page"}
+              class={if(@active == "read", do: "nav-active", else: nil)}
+            >Read</.link>
+            <.link
               id="open-correspondence"
               navigate={~p"/correspondence"}
               aria-current={if @active == "correspondence", do: "page"}

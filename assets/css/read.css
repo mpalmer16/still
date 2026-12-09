@@ -1,0 +1,80 @@
+.read-library, .read-reader {
+  width: min(74rem, 100% - 2rem);
+  margin: 2rem auto;
+}
+
+.read-library form, .read-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+
+.read-books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 2rem;
+  padding: 0;
+  list-style: none;
+  margin-top: 2rem;
+}
+
+.read-books a {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+}
+
+.read-books img {
+  width: 100%;
+  height: 13rem;
+  object-fit: contain;
+  object-position: left bottom;
+  margin-bottom: .65rem;
+}
+
+.read-book-title { font-weight: 600; }
+
+.read-reader {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 4vw, 3rem);
+}
+
+.read-sidebar {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 0 .5rem .5rem 0;
+}
+
+.read-sidebar textarea {
+  display: block;
+  width: 100%;
+}
+
+.read-sidebar details, .read-sidebar form { margin-block: 1rem; }
+.read-sidebar summary { cursor: pointer; }
+.read-sidebar li { margin-block: .35rem; }
+.read-sidebar button { text-align: left; }
+.read-sidebar blockquote, .read-sidebar li p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.read-pages {
+  background: #fffdf8;
+  padding: clamp(.35rem, 3vw, 2rem);
+  color-scheme: light;
+}
+
+.read-pages iframe {
+  display: block;
+  width: 100%;
+  height: 12rem;
+  border: 0;
+}
+
+@media (max-width: 48rem) {
+  .read-reader { grid-template-columns: minmax(0, 1fr); }
+  .read-sidebar { position: static; max-height: 45dvh; }
+}
