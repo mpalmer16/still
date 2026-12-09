@@ -1,7 +1,7 @@
 defmodule StillWeb.NativeStorageController do
   use StillWeb, :controller
 
-  alias Still.{Next, Storage}
+  alias Still.{Next, Read, Storage}
   alias Still.Correspondence.PacketExports
   alias Still.Writing.Exports
 
@@ -31,6 +31,15 @@ defmodule StillWeb.NativeStorageController do
   def update(conn, _params), do: respond(conn, {:error, "Choose an existing local folder."})
   def delete(conn, _params), do: respond(conn, Storage.clear_folder())
   def backup(conn, _params), do: respond(conn, Storage.backup())
+
+  def import_epub(conn, %{"path" => path}) when is_binary(path) do
+    case Read.import_file(path) do
+      {:ok, book} -> json(conn, %{id: book["id"]})
+      {:error, error} -> respond(conn, {:error, Read.import_error(error)})
+    end
+  end
+
+  def import_epub(conn, _), do: respond(conn, {:error, "Choose an EPUB file."})
 
   def pdf_input(conn, %{"ticket" => ticket}) when is_binary(ticket) do
     location = Storage.collection_location()

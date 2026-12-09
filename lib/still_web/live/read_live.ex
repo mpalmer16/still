@@ -12,6 +12,7 @@ defmodule StillWeb.ReadLive do
      socket
      |> assign(
        page_title: if(book, do: book["title"], else: "Read"),
+       native?: System.get_env("STILL_NATIVE") == "true",
        book: book,
        missing?: params["id"] != nil and is_nil(book),
        library: if(book, do: [], else: library()),
@@ -34,7 +35,7 @@ defmodule StillWeb.ReadLive do
 
         case result do
           {:ok, _} -> {:noreply, assign(socket, :library, library())}
-          {:error, error} -> {:noreply, put_flash(socket, :error, import_error(error))}
+          {:error, error} -> {:noreply, put_flash(socket, :error, Read.import_error(error))}
         end
 
       _ ->
@@ -67,12 +68,6 @@ defmodule StillWeb.ReadLive do
     Enum.map(Read.library(), fn book -> Map.put(book, "position", Read.position(book["id"])) end)
   end
 
-  defp import_error(:encrypted), do: "This EPUB contains encrypted content."
-  defp import_error(:size), do: "This EPUB exceeds the import limits."
-
-  defp import_error(_),
-    do: "Still couldn’t open this EPUB. Choose an unencrypted EPUB with readable text."
-
   defp annotation_label(%{"kind" => "bookmark"}), do: "Bookmark"
   defp annotation_label(%{"kind" => "favorite"}), do: "Favorite passage"
   defp annotation_label(%{"kind" => "highlight"}), do: "Highlight"
@@ -88,7 +83,7 @@ defmodule StillWeb.ReadLive do
         <form id="epub-import" phx-change="choose" phx-submit="import">
           <label for={@uploads.epub.ref}>Add an EPUB</label>
           <.live_file_input upload={@uploads.epub} />
-          <button type="submit" disabled={@uploads.epub.entries == []}>Import</button>
+          <button :if={!@native?} type="submit" disabled={@uploads.epub.entries == []}>Import</button>
           <p :for={error <- upload_errors(@uploads.epub)} role="alert">{upload_error(error)}</p>
           <p
             :for={entry <- @uploads.epub.entries}

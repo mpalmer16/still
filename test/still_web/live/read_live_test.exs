@@ -125,6 +125,37 @@ defmodule StillWeb.ReadLiveTest do
            |> response(200) == ".stanza { margin-left: 3em; }"
   end
 
+  @tag :tmp_dir
+  test "the native picker can import only through the authenticated local endpoint", %{
+    conn: conn,
+    tmp_dir: dir
+  } do
+    previous = Application.get_env(:still, :native_control_token)
+    token = Ecto.UUID.generate()
+    Application.put_env(:still, :native_control_token, token)
+    on_exit(fn -> Application.put_env(:still, :native_control_token, previous) end)
+
+    path = Path.join(dir, "Small Poems.epub")
+    File.write!(path, epub())
+
+    assert conn |> post(~p"/native/read/import", %{path: path}) |> json_response(403)
+    assert Read.library() == []
+
+    authorized = put_req_header(conn, "x-still-native-token", token)
+
+    assert %{"id" => id} =
+             authorized |> post(~p"/native/read/import", %{path: path}) |> json_response(200)
+
+    assert %{"title" => "Small Poems"} = Read.get(id)
+
+    assert %{"error" => message} =
+             authorized
+             |> post(~p"/native/read/import", %{path: path <> ".missing"})
+             |> json_response(422)
+
+    assert message =~ "could not find"
+  end
+
   test "rejects traversal, encrypted files, and invalid metadata" do
     assert {:error, :archive} = Still.Read.Epub.parse(epub(%{"../outside" => "text"}))
 

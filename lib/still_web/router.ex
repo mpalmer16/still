@@ -87,6 +87,7 @@ defmodule StillWeb.Router do
     put "/storage", NativeStorageController, :update
     delete "/storage", NativeStorageController, :delete
     post "/backup", NativeStorageController, :backup
+    post "/read/import", NativeStorageController, :import_epub
     post "/exports/pdf", NativeStorageController, :export_pdf
     post "/exports/pdf/input", NativeStorageController, :pdf_input
   end

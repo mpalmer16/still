@@ -864,12 +864,29 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let importCopy = CorrespondenceNavigationPolicy.importPanelCopy(for: frameURL)
         panel.title = importCopy.title
         panel.message = importCopy.message
-        panel.allowedContentTypes = CorrespondenceNavigationPolicy.isEPUBImport(frameURL) ? [.epub] : [.json]
+        let importsEPUB = CorrespondenceNavigationPolicy.isEPUBImport(frameURL)
+        panel.allowedContentTypes = importsEPUB ? [.epub] : [.json]
+        if importsEPUB { panel.prompt = "Import" }
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.beginSheetModal(for: window) { response in
-            completionHandler(response == .OK ? panel.urls : nil)
+        panel.beginSheetModal(for: window) { [weak self, weak webView] response in
+            guard importsEPUB else {
+                completionHandler(response == .OK ? panel.urls : nil)
+                return
+            }
+
+            completionHandler(nil)
+            guard response == .OK, let file = panel.url, let self, let backend = self.backend else { return }
+
+            Task {
+                do {
+                    _ = try await backend.storageRequest("POST", path: "/native/read/import", body: ["path": file.path])
+                    if webView?.url?.path == frameURL.path { webView?.reload() }
+                } catch {
+                    self.showStorageNotice("Could not import \(file.lastPathComponent). \(error.localizedDescription)")
+                }
+            }
         }
     }
 

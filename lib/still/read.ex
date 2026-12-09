@@ -9,6 +9,15 @@ defmodule Still.Read do
 
   def upload_limit, do: Archive.file_limit()
 
+  def import_error(:encrypted), do: "This EPUB contains encrypted content."
+  def import_error(:size), do: "This EPUB exceeds the import limits."
+  def import_error(:eacces), do: "Still could not read this EPUB. Check the file’s permissions."
+  def import_error(:eperm), do: import_error(:eacces)
+  def import_error(:enoent), do: "Still could not find this EPUB. Choose the file again."
+
+  def import_error(_),
+    do: "Still couldn’t open this EPUB. Choose an unencrypted EPUB with readable text."
+
   def import_file(path) do
     with {:ok, %{size: size}} <- File.stat(path),
          true <- size <= upload_limit(),
