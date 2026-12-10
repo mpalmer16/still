@@ -4,6 +4,9 @@ import PDFKit
 @MainActor
 final class PDFReadingView: NSView, PDFViewDelegate {
     private let pdf = PDFView()
+    private let readingWidth: CGFloat = 832
+    private let toolbar = NSStackView()
+    private let footer = NSStackView()
     private let document: PDFDocument
     private let status = NSTextField(labelWithString: "")
     private lazy var previous = NSButton(title: "← Previous", target: self, action: #selector(previousPage))
@@ -31,9 +34,9 @@ final class PDFReadingView: NSView, PDFViewDelegate {
         heading.lineBreakMode = .byTruncatingTail
         heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let toolbar = NSStackView(views: [back, heading, fit])
+        [back, heading, fit].forEach(toolbar.addArrangedSubview)
         toolbar.spacing = 12
-        let footer = NSStackView(views: [previous, status, next])
+        [previous, status, next].forEach(footer.addArrangedSubview)
         footer.spacing = 16
         status.alignment = .center
         status.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
@@ -47,21 +50,7 @@ final class PDFReadingView: NSView, PDFViewDelegate {
         pdf.maxScaleFactor = 8
         pdf.document = document
 
-        for view in [toolbar, pdf, footer] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            toolbar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            toolbar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            pdf.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8),
-            pdf.leadingAnchor.constraint(equalTo: leadingAnchor),
-            pdf.trailingAnchor.constraint(equalTo: trailingAnchor),
-            footer.topAnchor.constraint(equalTo: pdf.bottomAnchor, constant: 8),
-            footer.centerXAnchor.constraint(equalTo: centerXAnchor),
-            footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
-        ])
+        [toolbar, pdf, footer].forEach(addSubview)
         NotificationCenter.default.addObserver(self, selector: #selector(pageChanged),
                                                name: .PDFViewPageChanged, object: pdf)
     }
@@ -70,6 +59,19 @@ final class PDFReadingView: NSView, PDFViewDelegate {
 
     override func layout() {
         super.layout()
+        // The reader takes the window's available space as input. Its column
+        // width must not become a preferred size for the enclosing window.
+        let column = min(readingWidth, max(0, bounds.width - 28))
+        let x = (bounds.width - column) / 2
+        let controlHeight: CGFloat = 32
+        let footerY: CGFloat = 10
+        let toolbarY = max(footerY + controlHeight, bounds.height - controlHeight - 10)
+        toolbar.frame = NSRect(x: x, y: toolbarY, width: column, height: controlHeight)
+        let footerWidth = min(column, footer.fittingSize.width)
+        footer.frame = NSRect(x: (bounds.width - footerWidth) / 2, y: footerY,
+                              width: footerWidth, height: controlHeight)
+        let pageY = footerY + controlHeight + 8
+        pdf.frame = NSRect(x: x, y: pageY, width: column, height: max(0, toolbarY - 8 - pageY))
         guard pdf.bounds.width > 24 else { return }
         if opening, let page = document.page(at: resumePage) {
             pdf.go(to: page)
@@ -80,6 +82,11 @@ final class PDFReadingView: NSView, PDFViewDelegate {
             lastWidth = pdf.bounds.width
             fitWidth()
         }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
     }
 
     override var wantsUpdateLayer: Bool { true }
@@ -100,6 +107,7 @@ final class PDFReadingView: NSView, PDFViewDelegate {
         let index = document.index(for: page)
         guard index >= 0 && index < document.pageCount else { return }
         status.stringValue = "Page \(index + 1) of \(document.pageCount)"
+        needsLayout = true
         previous.isEnabled = index > 0
         next.isEnabled = index + 1 < document.pageCount
         guard shownPage != index else { return }

@@ -411,14 +411,9 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 self?.closeBookPDF()
                 self?.navigate(to: "/read")
             })
-            reader.translatesAutoresizingMaskIntoConstraints = false
+            reader.frame = webView.bounds
+            reader.autoresizingMask = [.width, .height]
             webView.addSubview(reader)
-            NSLayoutConstraint.activate([
-                reader.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
-                reader.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
-                reader.topAnchor.constraint(equalTo: webView.topAnchor),
-                reader.bottomAnchor.constraint(equalTo: webView.bottomAnchor)
-            ])
             bookPDF = reader
             window.makeFirstResponder(reader)
         } catch {
