@@ -55,10 +55,10 @@ struct CorrespondenceNavigationTests {
         precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: calendarImport).title == "Import Calendar Events")
         precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: placesImport).title == "Import Places")
         precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: genericImport).title == "Import JSON")
-        precondition(CorrespondenceNavigationPolicy.isEPUBImport(read))
-        precondition(!CorrespondenceNavigationPolicy.isEPUBImport(reader))
-        precondition(!CorrespondenceNavigationPolicy.isEPUBImport(fundingImport))
-        precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: read).title == "Add an EPUB")
+        precondition(CorrespondenceNavigationPolicy.isBookImport(read))
+        precondition(!CorrespondenceNavigationPolicy.isBookImport(reader))
+        precondition(!CorrespondenceNavigationPolicy.isBookImport(fundingImport))
+        precondition(CorrespondenceNavigationPolicy.importPanelCopy(for: read).title == "Add a book")
         print("Correspondence navigation checks passed: local routes, manuscript and schema attachments, page-specific JSON imports, deliberate web links, and blocked schemes/redirects.")
     }
 }

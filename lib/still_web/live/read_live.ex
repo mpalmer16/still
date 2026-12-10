@@ -14,6 +14,7 @@ defmodule StillWeb.ReadLive do
        page_title: if(book, do: book["title"], else: "Read"),
        native?: System.get_env("STILL_NATIVE") == "true",
        book: book,
+       pdf?: book && book["format"] == "pdf",
        missing?: params["id"] != nil and is_nil(book),
        library: if(book, do: [], else: library()),
        position: if(book, do: Read.position(book["id"])),
@@ -81,7 +82,9 @@ defmodule StillWeb.ReadLive do
         <header class="read-library-heading">
           <h1 id="read-title">Library</h1>
           <form id="epub-import" phx-change="choose" phx-submit="import">
-            <label for={@uploads.epub.ref} class="read-import">Add EPUB</label>
+            <label for={@uploads.epub.ref} class="read-import">{if @native?,
+              do: "Add EPUB or PDF",
+              else: "Add EPUB"}</label>
             <.live_file_input upload={@uploads.epub} class="sr-only" />
             <button
               :if={!@native?}
@@ -104,7 +107,9 @@ defmodule StillWeb.ReadLive do
         </header>
         <p :if={@missing?} class="file-note">This book is no longer in the library.</p>
         <p :if={@library == []} class="read-library-empty">
-          Add an EPUB to start reading.
+          {if @native?,
+            do: "Add an EPUB or PDF to start reading.",
+            else: "Add an EPUB to start reading."}
         </p>
         <ul :if={@library != []} class="read-books">
           <li :for={book <- @library}>
@@ -119,6 +124,7 @@ defmodule StillWeb.ReadLive do
                 <span :if={!book["cover"]} class="read-cover-title">{book["title"]}</span>
               </span>
               <span class="read-book-title">{book["title"]}</span>
+              <small :if={book["format"] == "pdf"} class="read-book-author">PDF</small>
               <span :if={book["author"]} class="read-book-author">{book["author"]}</span>
               <small :if={book["position"]} class="read-book-resume">Continue reading
               <span aria-hidden="true">→</span></small>
@@ -127,8 +133,26 @@ defmodule StillWeb.ReadLive do
         </ul>
       </section>
 
+      <section
+        :if={@pdf?}
+        id={"pdf-" <> @book["id"]}
+        phx-hook="PdfReader"
+        data-book={@book["id"]}
+        data-title={@book["title"]}
+        data-page={(@position && @position["page"]) || 0}
+        class="read-reader"
+      >
+        <header class="read-toolbar">
+          <.link navigate={~p"/read"} class="read-control">← Library</.link>
+          <h1>{@book["title"]}</h1>
+        </header>
+        <p class="file-note" role="status">
+          {if @native?, do: "Opening PDF…", else: "Open this PDF in the Still Mac app."}
+        </p>
+      </section>
+
       <div
-        :if={@book}
+        :if={@book && !@pdf?}
         id={"reader-" <> @book["id"]}
         phx-hook="EpubReader"
         class="read-reader"

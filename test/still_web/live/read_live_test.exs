@@ -53,6 +53,47 @@ defmodule StillWeb.ReadLiveTest do
     bytes
   end
 
+  @tag :tmp_dir
+  test "PDFs share the bookshelf and resume by page through the native reader",
+       %{conn: conn, tmp_dir: dir} do
+    previous = Application.get_env(:still, :native_control_token)
+    token = String.duplicate("p", 32)
+    Application.put_env(:still, :native_control_token, token)
+    on_exit(fn -> Application.put_env(:still, :native_control_token, previous) end)
+    authorized = put_req_header(conn, "x-still-native-token", token)
+
+    # The Mac importer validates pages with PDFKit before sending this metadata.
+    bytes = "%PDF-1.4\nfixture bytes for storage and delivery\n%%EOF"
+    path = Path.join(dir, "Collected Verse.pdf")
+    File.write!(path, bytes)
+    id = Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)
+    import_params = %{path: path, format: "pdf", page_count: 5, checksum: id}
+
+    assert authorized |> post(~p"/native/read/import", import_params) |> json_response(200) ==
+             %{"id" => id}
+
+    assert authorized |> post(~p"/native/read/import", import_params) |> json_response(200) ==
+             %{"id" => id}
+
+    assert [%{"format" => "pdf", "title" => "Collected Verse"}] = Read.library()
+    assert conn |> get(~p"/native/read/pdf/#{id}") |> json_response(403)
+    assert authorized |> get(~p"/native/read/pdf/#{id}") |> response(200) == bytes
+
+    assert authorized
+           |> post(~p"/native/read/pdf/#{id}/position", %{page: 3})
+           |> json_response(200) == %{"saved" => true}
+
+    assert {:error, :position} = Read.save_position(id, %{"page" => 5})
+    assert {:error, :annotation} = Read.annotate(id, %{"kind" => "bookmark", "page" => 3})
+
+    {:ok, shelf, _} = live(conn, ~p"/read")
+    assert has_element?(shelf, ".read-books a", "Collected Verse")
+    assert has_element?(shelf, ".read-book-resume", "Continue reading")
+    {:ok, reader, _} = live(conn, ~p"/read/books/#{id}")
+    assert has_element?(reader, "[phx-hook=PdfReader][data-page='3']")
+    refute has_element?(reader, "[data-annotation-form]")
+  end
+
   test "imports through the library, resumes, and keeps reader marks", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/read")
 

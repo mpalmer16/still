@@ -1,5 +1,5 @@
 defmodule Still.Read do
-  @moduledoc "The local EPUB library and reading records."
+  @moduledoc "The local book library and reading records."
 
   import Ecto.Query
   alias Still.{LocalRecord, Repo}
@@ -50,6 +50,46 @@ defmodule Still.Read do
     end
   end
 
+  def import_pdf(path, page_count, checksum)
+      when is_integer(page_count) and page_count > 0 and is_binary(checksum) do
+    with {:ok, %{type: :regular}} <- pdf_file(path),
+         {:ok, bytes} <- File.read(path),
+         true <- byte_size(bytes) <= upload_limit(),
+         <<"%PDF-", _::binary>> <- bytes,
+         ^checksum <- Base.encode16(:crypto.hash(:sha256, bytes), case: :lower) do
+      data = %{
+        "format" => "pdf",
+        "title" => Path.basename(path, Path.extname(path)),
+        "page_count" => page_count
+      }
+
+      with {:ok, _} <-
+             insert("book", checksum, data, bytes,
+               on_conflict: :nothing,
+               conflict_target: [:scope, :kind, :record_key]
+             ) do
+        {:ok, get(checksum)}
+      end
+    else
+      _ -> {:error, "Still couldn’t copy this PDF. Reopen an unlocked PDF up to 24 MB."}
+    end
+  end
+
+  def import_pdf(_, _, _), do: {:error, "Choose an unlocked PDF."}
+
+  defp pdf_file(path) do
+    with {:ok, stat} <- File.stat(path),
+         true <- stat.size <= upload_limit(),
+         do: {:ok, stat}
+  end
+
+  def pdf_bytes(id) do
+    case Repo.get_by(LocalRecord, scope: @scope, kind: "book", record_key: id) do
+      %LocalRecord{data: %{"format" => "pdf"}, bytes: bytes} when is_binary(bytes) -> {:ok, bytes}
+      _ -> :error
+    end
+  end
+
   def library do
     from(record in LocalRecord,
       where: record.scope == @scope and record.kind == "book",
@@ -88,7 +128,7 @@ defmodule Still.Read do
   end
 
   def save_position(id, params) do
-    with {:ok, location} <- location(id, params) do
+    with {:ok, location} <- reading_position(id, params) do
       attrs = [
         on_conflict: {:replace, [:data, :updated_at]},
         conflict_target: [:scope, :kind, :record_key]
@@ -144,6 +184,17 @@ defmodule Still.Read do
       _ -> {:error, :annotation}
     end
   end
+
+  defp reading_position(id, %{"page" => page}) do
+    with %{"format" => "pdf", "page_count" => count} <- get(id),
+         true <- is_integer(page) and page >= 0 and page < count do
+      {:ok, %{"page" => page}}
+    else
+      _ -> {:error, :position}
+    end
+  end
+
+  defp reading_position(id, params), do: location(id, params)
 
   defp location(id, %{"file" => file, "offset" => offset}) when is_binary(file) do
     with %{"spine" => spine} <- get(id),

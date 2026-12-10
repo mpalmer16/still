@@ -32,14 +32,41 @@ defmodule StillWeb.NativeStorageController do
   def delete(conn, _params), do: respond(conn, Storage.clear_folder())
   def backup(conn, _params), do: respond(conn, Storage.backup())
 
-  def import_epub(conn, %{"path" => path}) when is_binary(path) do
+  def import_book(conn, %{"path" => path, "format" => "pdf"} = params) when is_binary(path) do
+    case Read.import_pdf(path, params["page_count"], params["checksum"]) do
+      {:ok, book} -> json(conn, %{id: book["id"]})
+      error -> respond(conn, error)
+    end
+  end
+
+  def import_book(conn, %{"path" => path}) when is_binary(path) do
     case Read.import_file(path) do
       {:ok, book} -> json(conn, %{id: book["id"]})
       {:error, error} -> respond(conn, {:error, Read.import_error(error)})
     end
   end
 
-  def import_epub(conn, _), do: respond(conn, {:error, "Choose an EPUB file."})
+  def import_book(conn, _), do: respond(conn, {:error, "Choose an EPUB file."})
+
+  def read_pdf(conn, %{"id" => id}) do
+    case Read.pdf_bytes(id) do
+      {:ok, bytes} ->
+        conn
+        |> put_resp_content_type("application/pdf", nil)
+        |> put_resp_header("cache-control", "no-store")
+        |> send_resp(200, bytes)
+
+      :error ->
+        conn |> put_status(:not_found) |> json(%{error: "This PDF is unavailable."})
+    end
+  end
+
+  def read_pdf_position(conn, %{"id" => id, "page" => page}) do
+    case Read.save_position(id, %{"page" => page}) do
+      {:ok, _} -> json(conn, %{saved: true})
+      {:error, _} -> respond(conn, {:error, "This PDF position is unavailable."})
+    end
+  end
 
   def pdf_input(conn, %{"ticket" => ticket}) when is_binary(ticket) do
     location = Storage.collection_location()

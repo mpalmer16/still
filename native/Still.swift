@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import WebKit
 import UniformTypeIdentifiers
 import Security
@@ -52,6 +53,8 @@ private final class WritingExportMessageHandler: NSObject, WKScriptMessageHandle
                   CorrespondenceNavigationPolicy.isLocalRoom(origin, port: backend.port) else { return }
             if name == "stillPDFExport" {
                 await application.exportWritingPDF(payload)
+            } else if name == "stillReadPDF" {
+                await application.showBookPDF(payload, origin: origin)
             } else if name == "stillRevealExport" {
                 await application.revealWritingExport(payload)
             }
@@ -253,6 +256,10 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private var closeInProgress = false
     private var backingUp = false
     private var exportingPDF = false
+    private var bookPDF: PDFReadingView?
+    private var bookPDFID: String?
+    private var bookPDFRequest: UUID?
+    private var bookPDFSave: Task<Void, Never>?
     private struct PendingManuscriptDownload {
         let destination: URL
         let staging: URL
@@ -360,6 +367,7 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let exportHandler = WritingExportMessageHandler()
         exportHandler.application = self
         userContentController.add(exportHandler, name: "stillPDFExport")
+        userContentController.add(exportHandler, name: "stillReadPDF")
         userContentController.add(exportHandler, name: "stillRevealExport")
         view.underPageBackgroundColor = window.backgroundColor
         view.allowsBackForwardNavigationGestures = false
@@ -369,6 +377,90 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         view.uiDelegate = self
         window.contentView = view
         return view
+    }
+
+    fileprivate func showBookPDF(_ payload: [String: Any], origin: URL) async {
+        if let id = payload["close"] as? String, id == bookPDFID {
+            closeBookPDF()
+            return
+        }
+        guard let id = payload["book"] as? String,
+              id.utf8.count == 64,
+              id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              origin.path == "/read/books/" + id,
+              let backend else { return }
+
+        closeBookPDF()
+        bookPDFID = id
+        let request = UUID()
+        bookPDFRequest = request
+        let path = "/native/read/pdf/" + id
+
+        do {
+            let data = try await backend.storageRequest("GET", path: path)
+            guard bookPDFRequest == request else { return }
+            guard let document = PDFDocument(data: data), !document.isLocked, document.pageCount > 0 else {
+                throw StillError.message("Still could not open this PDF.")
+            }
+
+            let reader = PDFReadingView(document: document, title: payload["title"] as? String ?? "PDF",
+                                        page: payload["page"] as? Int ?? 0,
+                                        onPage: { [weak self] page in
+                self?.saveBookPDFPage(backend: backend, path: path, page: page)
+            }, onClose: { [weak self] in
+                self?.closeBookPDF()
+                self?.navigate(to: "/read")
+            })
+            reader.translatesAutoresizingMaskIntoConstraints = false
+            webView.addSubview(reader)
+            NSLayoutConstraint.activate([
+                reader.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+                reader.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+                reader.topAnchor.constraint(equalTo: webView.topAnchor),
+                reader.bottomAnchor.constraint(equalTo: webView.bottomAnchor)
+            ])
+            bookPDF = reader
+            window.makeFirstResponder(reader)
+        } catch {
+            guard bookPDFRequest == request else { return }
+            _ = try? await webView.evaluateJavaScript("document.querySelector('[id^=pdf-] [role=status]').textContent = 'This PDF could not be opened.'")
+            showStorageNotice(error.localizedDescription)
+        }
+    }
+
+    private func saveBookPDFPage(backend: Backend, path: String, page: Int) {
+        let prior = bookPDFSave
+        bookPDFSave = Task { [weak self] in
+            await prior?.value
+            do {
+                _ = try await backend.storageRequest("POST", path: path + "/position", body: ["page": page])
+            } catch {
+                guard self?.bookPDF != nil else { return }
+                self?.showStorageNotice("Still could not save your PDF reading position.")
+            }
+        }
+    }
+
+    private func closeBookPDF() {
+        bookPDFRequest = nil
+        bookPDFID = nil
+        bookPDF?.removeFromSuperview()
+        bookPDF = nil
+    }
+
+    private func bookImportPayload(_ url: URL) throws -> [String: Any] {
+        guard url.pathExtension.lowercased() == "pdf" else { return ["path": url.path] }
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, let size = values.fileSize, size <= 24 * 1024 * 1024 else {
+            throw StillError.message("Choose a PDF up to 24 MB.")
+        }
+        let bytes = try Data(contentsOf: url)
+        guard bytes.count <= 24 * 1024 * 1024,
+              let pdf = PDFDocument(data: bytes), !pdf.isLocked, pdf.pageCount > 0 else {
+            throw StillError.message("Choose a readable, unlocked PDF.")
+        }
+        return ["path": url.path, "format": "pdf", "page_count": pdf.pageCount,
+                "checksum": SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()]
     }
 
     fileprivate func exportWritingPDF(_ payload: [String: Any]) async {
@@ -821,7 +913,7 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         updateRoomEnvironment()
-        window.makeFirstResponder(webView)
+        window.makeFirstResponder(bookPDF ?? webView as NSView)
         webView.evaluateJavaScript("""
         (() => { const editor = document.getElementById('writing-body') || document.getElementById('file-writing-body');
           if (editor && document.activeElement !== editor && !editor.linkedEditor?.owns(document.activeElement)) {
@@ -832,6 +924,7 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        closeBookPDF()
         (webView as? StillWebView)?.hasWritingEditor = false
     }
 
@@ -864,14 +957,14 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let importCopy = CorrespondenceNavigationPolicy.importPanelCopy(for: frameURL)
         panel.title = importCopy.title
         panel.message = importCopy.message
-        let importsEPUB = CorrespondenceNavigationPolicy.isEPUBImport(frameURL)
-        panel.allowedContentTypes = importsEPUB ? [.epub] : [.json]
-        if importsEPUB { panel.prompt = "Import" }
+        let importsBook = CorrespondenceNavigationPolicy.isBookImport(frameURL)
+        panel.allowedContentTypes = importsBook ? [.epub, .pdf] : [.json]
+        if importsBook { panel.prompt = "Import" }
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.beginSheetModal(for: window) { [weak self, weak webView] response in
-            guard importsEPUB else {
+            guard importsBook else {
                 completionHandler(response == .OK ? panel.urls : nil)
                 return
             }
@@ -881,7 +974,7 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
             Task {
                 do {
-                    _ = try await backend.storageRequest("POST", path: "/native/read/import", body: ["path": file.path])
+                    _ = try await backend.storageRequest("POST", path: "/native/read/import", body: try self.bookImportPayload(file))
                     if webView?.url?.path == frameURL.path { webView?.reload() }
                 } catch {
                     self.showStorageNotice("Could not import \(file.lastPathComponent). \(error.localizedDescription)")
@@ -948,6 +1041,7 @@ final class StillApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     private func prepareToLeave(wait: UInt64) async {
+        await bookPDFSave?.value
         guard let webView else { return }
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             webView.evaluateJavaScript("window.dispatchEvent(new Event('still:prepare-to-leave'))") { _, _ in

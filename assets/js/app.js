@@ -13,6 +13,16 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/still"
 
+const PdfReader = {
+  mounted() {
+    const {book, title, page} = this.el.dataset
+    window.webkit?.messageHandlers?.stillReadPDF?.postMessage({book, title, page: Number(page)})
+  },
+  destroyed() {
+    window.webkit?.messageHandlers?.stillReadPDF?.postMessage({close: this.el.dataset.book})
+  },
+}
+
 const NotebookIndexPosition = {
   mounted() {
     this.positionIndex()
@@ -468,7 +478,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, EpubReader, DraftRecovery, ReadRecovery, FileRecovery: AttentiveFileRecovery, LinkedWriting, WritingExports, PacketNotes, WritingFocus, CopyText, PassageAttention, NotebookIndexPosition},
+  hooks: {...colocatedHooks, EpubReader, PdfReader, DraftRecovery, ReadRecovery, FileRecovery: AttentiveFileRecovery, LinkedWriting, WritingExports, PacketNotes, WritingFocus, CopyText, PassageAttention, NotebookIndexPosition},
 })
 
 liveSocket.connect()
