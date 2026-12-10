@@ -78,33 +78,50 @@ defmodule StillWeb.ReadLive do
     ~H"""
     <Layouts.app flash={@flash} room_color={@room_color} active="read" book_reader={@book != nil}>
       <section :if={!@book} class="read-library" aria-labelledby="read-title">
-        <h1 id="read-title">Read</h1>
-        <p :if={@missing?}>This book is no longer in the library.</p>
-        <form id="epub-import" phx-change="choose" phx-submit="import">
-          <label for={@uploads.epub.ref}>Add an EPUB</label>
-          <.live_file_input upload={@uploads.epub} />
-          <button :if={!@native?} type="submit" disabled={@uploads.epub.entries == []}>Import</button>
-          <p :for={error <- upload_errors(@uploads.epub)} role="alert">{upload_error(error)}</p>
-          <p
-            :for={entry <- @uploads.epub.entries}
-            :if={upload_errors(@uploads.epub, entry) != []}
-            role="alert"
-          >
-            {Enum.map_join(upload_errors(@uploads.epub, entry), " ", &upload_error/1)}
-          </p>
-        </form>
-        <ul class="read-books">
+        <header class="read-library-heading">
+          <h1 id="read-title">Library</h1>
+          <form id="epub-import" phx-change="choose" phx-submit="import">
+            <label for={@uploads.epub.ref} class="read-import">Add EPUB</label>
+            <.live_file_input upload={@uploads.epub} class="sr-only" />
+            <button
+              :if={!@native?}
+              class="read-control"
+              type="submit"
+              disabled={@uploads.epub.entries == []}
+            >Import</button>
+            <p :for={error <- upload_errors(@uploads.epub)} role="alert">{upload_error(error)}</p>
+            <p
+              :for={entry <- @uploads.epub.entries}
+              :if={upload_errors(@uploads.epub, entry) != []}
+              role="alert"
+            >
+              {Enum.map_join(upload_errors(@uploads.epub, entry), " ", &upload_error/1)}
+            </p>
+            <p :for={entry <- @uploads.epub.entries} :if={!@native?} class="read-upload-name">
+              {entry.client_name}
+            </p>
+          </form>
+        </header>
+        <p :if={@missing?} class="file-note">This book is no longer in the library.</p>
+        <p :if={@library == []} class="read-library-empty">
+          Add an EPUB to start reading.
+        </p>
+        <ul :if={@library != []} class="read-books">
           <li :for={book <- @library}>
             <.link navigate={~p"/read/books/#{book["id"]}"}>
-              <img
-                :if={book["cover"]}
-                src={ReadContentController.asset_path(book["id"], book["cover"])}
-                alt=""
-                loading="lazy"
-              />
+              <span class="read-book-cover" aria-hidden="true">
+                <img
+                  :if={book["cover"]}
+                  src={ReadContentController.asset_path(book["id"], book["cover"])}
+                  alt=""
+                  loading="lazy"
+                />
+                <span :if={!book["cover"]} class="read-cover-title">{book["title"]}</span>
+              </span>
               <span class="read-book-title">{book["title"]}</span>
-              <span :if={book["author"]}>{book["author"]}</span>
-              <small :if={book["position"]}>Continue reading</small>
+              <span :if={book["author"]} class="read-book-author">{book["author"]}</span>
+              <small :if={book["position"]} class="read-book-resume">Continue reading
+              <span aria-hidden="true">→</span></small>
             </.link>
           </li>
         </ul>
@@ -124,13 +141,6 @@ defmodule StillWeb.ReadLive do
           <.link navigate={~p"/read"} class="read-control">← Library</.link>
           <h1 title={@book["title"]}>{@book["title"]}</h1>
           <div class="read-tools">
-            <button
-              type="button"
-              class="read-control"
-              data-read-mode
-              aria-pressed="false"
-              phx-mounted={JS.ignore_attributes("aria-pressed")}
-            >Pages</button>
             <button
               type="button"
               class="read-control"
@@ -164,8 +174,15 @@ defmodule StillWeb.ReadLive do
               </form>
             </details>
             <details class="read-settings" phx-mounted={JS.ignore_attributes("open")}>
-              <summary class="read-control">Appearance</summary>
+              <summary class="read-control">Reading settings</summary>
               <div class="read-mark-panel">
+                <button
+                  type="button"
+                  class="read-control"
+                  data-read-mode
+                  aria-pressed="false"
+                  phx-mounted={JS.ignore_attributes("aria-pressed")}
+                >Page turns</button>
                 <div class="read-type-controls" role="group" aria-label="Reading text size">
                   <button
                     type="button"
@@ -230,6 +247,7 @@ defmodule StillWeb.ReadLive do
                 type="button"
                 data-jump-file={entry["file"]}
                 data-jump-fragment={entry["fragment"]}
+                phx-mounted={JS.ignore_attributes("aria-current")}
               >
                 {entry["label"]}
               </button>

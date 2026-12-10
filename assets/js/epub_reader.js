@@ -72,6 +72,7 @@ export const EpubReader = {
 
     this.drawer = this.el.querySelector(".read-drawer")
     this.contentsButton = this.el.querySelector("[data-read-drawer]")
+    this.contentsEntries = Array.from(this.drawer.querySelectorAll(".read-contents [data-jump-file]"))
     this.typeOutput = this.el.querySelector("#read-text-size")
     this.textSize = 100
     try {
@@ -101,6 +102,12 @@ export const EpubReader = {
     this.viewportResize.observe(this.toolbar)
     this.viewportResize.observe(this.pageWindow)
     this.pageKeys = event => {
+      if (event.key === "Escape" && !this.drawer.hidden && !event.defaultPrevented) {
+        event.preventDefault()
+        this.setContents(false)
+        this.contentsButton.focus()
+        return
+      }
       if (!this.paged || event.defaultPrevented ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
           event.target.closest?.("input, textarea, button, summary, .read-drawer, [contenteditable]")) return
@@ -313,6 +320,7 @@ export const EpubReader = {
       window.scrollTo(0, window.scrollY + frame.getBoundingClientRect().top + top - this.readingEdge())
     }
     this.pending = null
+    this.markContents(frame.dataset.file, fragment)
     this.save()
   },
 
@@ -338,6 +346,16 @@ export const EpubReader = {
     this.el.toggleAttribute("data-contents-open", open)
     this.contentsButton.setAttribute("aria-expanded", String(open))
     try { localStorage.setItem("still-read-contents", open ? "open" : "closed") } catch {}
+  },
+
+  markContents(file, fragment) {
+    if (this.contentsFile === file && !fragment) return
+    const inSection = this.contentsEntries.filter(entry => entry.dataset.jumpFile === file)
+    const current = inSection.find(entry => entry.dataset.jumpFragment === fragment) || inSection[0]
+    this.currentContents?.removeAttribute("aria-current")
+    current?.setAttribute("aria-current", "location")
+    this.currentContents = current
+    this.contentsFile = file
   },
 
   changeTextSize(delta) {
@@ -407,6 +425,7 @@ export const EpubReader = {
   save() {
     if (this.pending) return
     const position = this.visiblePosition()
+    if (position) this.markContents(position.file)
     const key = JSON.stringify(position)
     if (position && key !== this.lastPosition) {
       this.lastPosition = key
