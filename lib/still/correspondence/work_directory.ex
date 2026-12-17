@@ -6,7 +6,7 @@ defmodule Still.Correspondence.WorkDirectory do
   @statuses ~w(all ready preparing submitted awaiting accepted declined withdrawn)
   @sorts ~w(notebook title activity)
 
-  def browse(pieces, packets, params \\ %{}) do
+  def browse(pieces, packets, params \\ %{}, tags \\ %{}) do
     filters = canonical(params)
 
     notebook_options =
@@ -31,6 +31,7 @@ defmodule Still.Correspondence.WorkDirectory do
       pieces
       |> list()
       |> Enum.map(fn piece -> row(piece, Map.get(involvement, get(piece, :id), [])) end)
+      |> Enum.filter(&(filters.tag == "" or &1.piece.id in Map.get(tags, filters.tag, [])))
       |> Enum.filter(&matches?(&1, filters))
       |> Enum.sort_by(&sort_key(&1, filters.sort))
       |> direction(filters.direction)
@@ -38,6 +39,7 @@ defmodule Still.Correspondence.WorkDirectory do
     result = paginate(rows, filters)
 
     result
+    |> Map.put(:tags, tags)
     |> Map.put(:notebook_options, notebook_options)
     |> Map.put(:total, length(list(pieces)))
   end
@@ -46,12 +48,19 @@ defmodule Still.Correspondence.WorkDirectory do
     latest = Enum.max_by(packets, &to_string(get(&1, :updated_at, "")), fn -> nil end)
     states = Enum.map(packets, &piece_status(&1, get(piece, :id)))
     state_counts = Enum.frequencies(states)
+    primary = summary_status(states)
 
     %{
       piece: piece,
       packets: Enum.reverse(packets),
       packet_count: length(packets),
-      status: summary_status(states),
+      status: primary,
+      destinations:
+        Enum.zip(packets, states)
+        |> Enum.filter(fn {_, state} -> state == primary end)
+        |> Enum.map(fn {p, _} -> get(p, :journal_name) end)
+        |> Enum.reject(&is_nil/1)
+        |> Enum.uniq(),
       status_counts: state_counts,
       latest_packet: latest,
       title: Poems.display_title(piece)
@@ -113,7 +122,8 @@ defmodule Still.Correspondence.WorkDirectory do
         get(row.piece, :notebook),
         get(row.piece, :list_label),
         get(row.piece, :relative_path),
-        Enum.map(row.packets, &get(&1, :title))
+        Enum.map(row.packets, &get(&1, :title)),
+        Enum.map(row.packets, &get(&1, :journal_name))
       ]
       |> List.flatten()
       |> Enum.map(&normalize/1)
@@ -140,6 +150,7 @@ defmodule Still.Correspondence.WorkDirectory do
 
     %{
       q: query(get(p, :q)),
+      tag: query(get(p, :tag)),
       status: enum(get(p, :status), @statuses, "all"),
       notebook: query(get(p, :notebook)) |> then(&if(&1 == "", do: "all", else: &1)),
       sort: enum(get(p, :sort), @sorts, "notebook"),

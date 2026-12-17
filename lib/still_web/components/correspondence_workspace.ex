@@ -204,7 +204,11 @@ defmodule StillWeb.CorrespondenceWorkspace do
             Dismiss
           </button>
         </div>
-        <NextLinks.related :if={@next_target} target={@next_target} tasks={@related_tasks} />
+        <NextLinks.related
+          :if={@next_target && @live_action not in [:packet, :new_packet]}
+          target={@next_target}
+          tasks={@related_tasks}
+        />
         {render_slot(@inner_block)}
       </div>
     </Layouts.app>

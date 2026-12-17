@@ -918,3 +918,35 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep the manuscript central and the picker close on desktop. */
+.editorial-packet-page { padding-top: 12px; }
+.editorial-packet-page .corr-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.editorial-packet-page .corr-next-links { margin: 0; padding: 0; border: 0; }
+.editorial-packet-page .corr-page-heading { margin-top: 8px; padding-bottom: 14px; }
+.editorial-packet-page .corr-page-heading h1 { font-size: clamp(30px, 2.65vw, 44px); overflow-wrap: anywhere; }
+.corr-packet-heading-copy { min-width: 0; }
+.corr-packet-save { flex-shrink: 0; }
+.editorial-packet-page .corr-packet-grid { padding-top: 18px; }
+.corr-packet-grid > *, .corr-select-row > div { min-width: 0; overflow-wrap: anywhere; }
+.editorial-packet-library .corr-select-row { padding: 12px 0; gap: 8px; }
+.editorial-packet-library .corr-work-title { font-size: 19px; line-height: 1.25; }
+.editorial-packet-library .corr-select-row p {
+  margin-top: 5px; line-height: 1.45; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.corr-select-row:has(button.selected) .corr-work-title { color: var(--corr-muted); }
+.corr-select-row button.selected { background: var(--corr-accent-wash); border-color: transparent; }
+.corr-ordered-row { padding-block: 6px; }
+.corr-ordered-row button:disabled { opacity: .35; }
+.editorial-packet-sheet { padding: clamp(22px, 3vw, 54px); box-shadow: 0 8px 26px rgb(0 0 0 / .09); }
+.editorial-packet-sheet pre { font-size: clamp(18px, 1.25vw, 22px); line-height: 1.65; }
+.packet-cover-letter summary { cursor: pointer; color: var(--corr-accent); font-size: 16px; padding-block: 8px; }
+.work-destinations { margin: 4px 0 0; color: var(--corr-muted); overflow-wrap: anywhere; }
+@media (min-width: 1201px) and (min-height: 680px) {
+  .editorial-packet-library { position: sticky; top: 88px; max-height: calc(100dvh - 106px); display: flex; flex-direction: column; }
+  .editorial-packet-library .corr-piece-select { max-height: none; min-height: 0; overscroll-behavior: contain; }
+}
+@media (hover: hover) {
+  .corr-ordered-row:not(:hover, :focus-within) button:enabled { opacity: .67; }
+}

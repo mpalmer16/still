@@ -2,6 +2,15 @@ defmodule Still.Correspondence.WorkDirectoryTest do
   use ExUnit.Case, async: true
   alias Still.Correspondence.WorkDirectory
 
+  test "combines tags and destination searches before pagination" do
+    pieces = for i <- 1..45, do: %{id: to_string(i), title: "Sample #{i}", body: "Words"}
+    packet = %{id: "packet", piece_ids: ["45"], journal_name: "River MFA", status: "submitted"}
+    tags = %{"School" => ["45"], "Winter" => ["2"]}
+    assert [row] = WorkDirectory.browse(pieces, [packet], %{tag: "School", q: "river"}, tags).rows
+    assert row.destinations == ["River MFA"]
+    assert WorkDirectory.browse(pieces, [packet], %{tag: "Winter", q: "river"}, tags).rows == []
+  end
+
   test "searches work metadata and exact text, derives packet involvement, and leaves input alone" do
     piece = %{
       id: "w",

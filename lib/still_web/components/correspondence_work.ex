@@ -5,6 +5,7 @@ defmodule StillWeb.CorrespondenceWork do
   alias Still.{Correspondence, Poems}
   alias StillWeb.CorrespondenceProof
 
+  attr :works_path, :string, default: "/correspondence/writing"
   attr :piece, :map, default: nil
   attr :places, :list, default: []
   attr :revisions, :list, default: []
@@ -19,7 +20,7 @@ defmodule StillWeb.CorrespondenceWork do
     ~H"""
     <section :if={@piece} class="corr-page corr-piece-page editorial-work">
       <div class="corr-breadcrumb">
-        <.link patch={~p"/correspondence/writing"}>Works</.link>
+        <.link patch={@works_path}>← Works</.link>
       </div>
 
       <header :if={!@comparison} class="editorial-work-heading">

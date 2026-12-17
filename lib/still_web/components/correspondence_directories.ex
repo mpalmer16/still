@@ -24,14 +24,27 @@ defmodule StillWeb.CorrespondenceDirectories do
             type="search"
             name="works[q]"
             value={@works.filters["q"]}
-            placeholder="Title, notebook, or words"
+            placeholder="Title, notebook, destination, or words"
             phx-debounce="250"
             autocomplete="off"
           />
         </label>
         <details class="corr-directory-filters corr-popover">
-          <summary>{filter_summary(@works.filters, [:status, :notebook])}</summary>
+          <summary>{filter_summary(@works.filters, [:status, :notebook, :tag])}</summary>
           <div class="corr-popover-panel">
+            <label :if={map_size(@works.tags) > 0 || @works.filters["tag"] != ""}>
+              Tag
+              <select name="works[tag]">
+                <option value="">All tags</option>
+                <option
+                  :for={tag <- Enum.sort_by(Map.keys(@works.tags), &String.downcase/1)}
+                  selected={@works.filters["tag"] == tag}
+                  value={tag}
+                >
+                  {tag}
+                </option>
+              </select>
+            </label>
             <label>
               Notebook
               <select name="works[notebook]">
@@ -85,7 +98,7 @@ defmodule StillWeb.CorrespondenceDirectories do
               </option></select>
             </label>
             <label>
-              Sort
+              Direction
               <select name="works[direction]"><option
                 value="asc"
                 selected={@works.filters["direction"] == "asc"}
@@ -132,15 +145,19 @@ defmodule StillWeb.CorrespondenceDirectories do
                 <span class={"editorial-work-status status-#{row.status}"}>{status_label(row.status)}</span><span :if={
                   row.packet_count > 0
                 }> · {row.packet_count} {plural(row.packet_count, "packet", "packets")}</span>
+                <p :if={row.destinations != []} class="work-destinations">
+                  {Enum.join(row.destinations, " · ")}
+                </p>
+                <p :if={row.status in ["declined", "withdrawn"]} class="corr-meta">
+                  No active packets
+                </p>
                 <p :if={state_summary(row.status_counts, row.status) != ""} class="corr-meta">
                   Also {state_summary(row.status_counts, row.status)}
                 </p>
               </td>
               <td>
                 <div class="corr-directory-actions">
-                  <.link patch={~p"/correspondence/writing/#{row.piece.id}"}>Open</.link><.link patch={
-                    ~p"/correspondence/packets/new?piece=#{row.piece.id}"
-                  }>Prepare packet</.link><.link
+                  <.link patch={~p"/correspondence/packets/new?piece=#{row.piece.id}"}>Prepare packet</.link><.link
                     :if={row.latest_packet}
                     patch={~p"/correspondence/packets/#{row.latest_packet.id}"}
                   >Latest packet</.link>
@@ -360,7 +377,7 @@ defmodule StillWeb.CorrespondenceDirectories do
   defp status_label(_), do: "Unknown"
 
   defp filter_summary(filters, keys) do
-    count = Enum.count(keys, &(Map.get(filters, Atom.to_string(&1)) not in [nil, "all"]))
+    count = Enum.count(keys, &(Map.get(filters, Atom.to_string(&1)) not in [nil, "", "all"]))
     if count == 0, do: "Filters", else: "Filters (#{count})"
   end
 

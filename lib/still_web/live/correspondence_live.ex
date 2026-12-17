@@ -520,7 +520,11 @@ defmodule StillWeb.CorrespondenceLive do
           WorkDirectory.browse(
             socket.assigns.overview.pieces,
             socket.assigns.overview.packets,
-            params
+            params,
+            Still.Writing.Tags.packet_choices(
+              socket.assigns.location.scope,
+              socket.assigns.overview.pieces
+            )
           )
       )
 
@@ -1537,7 +1541,8 @@ defmodule StillWeb.CorrespondenceLive do
       WorkDirectory.browse(
         socket.assigns.overview.pieces,
         socket.assigns.overview.packets,
-        filters
+        filters,
+        socket.assigns.works_directory.tags
       )
 
     {:noreply,
@@ -2398,6 +2403,7 @@ defmodule StillWeb.CorrespondenceLive do
 
       <CorrespondenceWork.detail
         :if={@live_action == :piece && @piece}
+        works_path={directory_path(:collection, @works_directory.filters)}
         piece={@piece}
         submission_focus={@submission_focus}
         places={Correspondence.places_to_consider(@overview.journals, @piece)}
@@ -2457,7 +2463,8 @@ defmodule StillWeb.CorrespondenceLive do
         class="corr-page editorial-packet-page"
       >
         <div class="corr-breadcrumb">
-          <.link patch={~p"/correspondence/packets"}>← Packets</.link>
+          <.link patch={directory_path(:packets, @packets_directory.filters)}>← Packets</.link>
+          <StillWeb.NextLinks.related :if={@next_target} target={@next_target} tasks={@related_tasks} />
         </div>
         <div class="corr-page-heading">
           <div class="corr-packet-heading-copy">
@@ -2537,7 +2544,7 @@ defmodule StillWeb.CorrespondenceLive do
                 </option>
               </select>
             </form>
-            <p class="corr-meta">Choose current saved writing. Its order is yours to arrange.</p>
+
             <% choices = filtered_pieces(@overview.pieces, @packet_search, @packet_tags[@packet_tag]) %>
             <% placements = Correspondence.packet_placements(@overview, @packet && @packet.id) %>
             <div
@@ -2805,10 +2812,17 @@ defmodule StillWeb.CorrespondenceLive do
               </label>
               <label :if={!@packet}>Submission notes<textarea
                 name="packet[preparation_notes]"
-                rows="10"
+                rows="4"
               >{value(@form, :preparation_notes)}</textarea></label>
-              <section class="packet-cover-letter" aria-label="Cover letter">
-                <h3>Cover letter</h3>
+              <details
+                class="packet-cover-letter"
+                aria-label="Cover letter"
+                open={
+                  @cover_letter_problem != nil || @cover_letter_preview != nil ||
+                    @form[:cover_letter] not in [nil, ""] || @cover_letter_choices != []
+                }
+              >
+                <summary>Cover letter</summary>
                 <button type="button" phx-click="choose_cover_letter" class="corr-small-link">Choose saved writing…</button>
                 <label :if={@cover_letter_choices != [] || value(@form, :cover_letter_piece_id) != ""}>
                   Saved writing
@@ -2862,7 +2876,7 @@ defmodule StillWeb.CorrespondenceLive do
                   name="packet[cover_letter]"
                   rows="6"
                 >{value(@form, :cover_letter)}</textarea></label>
-              </section>
+              </details>
             </.form>
             <div
               :for={opportunity <- @funding_choices}
