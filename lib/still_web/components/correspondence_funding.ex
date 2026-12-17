@@ -308,10 +308,24 @@ defmodule StillWeb.CorrespondenceFunding do
   attr :form, :map, required: true
   attr :today, :any, required: true
 
+  attr :filters, :map, default: %{}
+
   def editor(assigns) do
+    filters = Map.take(assigns.filters, ~w(q kind deadline starred page))
+
+    assigns =
+      assign(
+        assigns,
+        :return_path,
+        if(map_size(filters) == 0,
+          do: ~p"/correspondence/funding",
+          else: ~p"/correspondence/funding?#{filters}"
+        )
+      )
+
     ~H"""
     <section class="editorial-place-editor" aria-labelledby="funding-editor-title">
-      <.link patch={~p"/correspondence/funding"} class="editorial-place-back">← All funding</.link>
+      <.link patch={@return_path} class="editorial-place-back">← All funding</.link>
       <h1 id="funding-editor-title">
         {if @opportunity, do: "Edit #{@opportunity.name}", else: "Add funding opportunity"}
       </h1>
@@ -498,7 +512,7 @@ defmodule StillWeb.CorrespondenceFunding do
           <button type="submit" class="corr-button corr-button-primary" phx-disable-with="Saving…">Save opportunity
           <span aria-hidden="true">→</span></button>
           <.link
-            patch={~p"/correspondence/funding"}
+            patch={@return_path}
             class="corr-text-link"
           >Cancel</.link>
         </div>
@@ -599,7 +613,7 @@ defmodule StillWeb.CorrespondenceFunding do
   defp date_link(assigns) do
     ~H"""
     <span :if={present?(@date)} class="funding-date-link">
-      <.link patch={calendar_path(@date)} class={deadline_class(@date, @today)}>{@label} {date_text(
+      <.link patch={calendar_path(@date)} class={deadline_class(@date, @today, @label)}>{@label} {date_text(
         @date
       )}</.link>
       <span :if={@label == "Deadline" and date_compare(@date, @today) == :lt} class="places-state">Past</span>
@@ -662,8 +676,19 @@ defmodule StillWeb.CorrespondenceFunding do
   defp date_result(value) when is_binary(value), do: Date.from_iso8601(value)
   defp date_result(_), do: :error
 
-  defp deadline_class(date, today),
-    do: if(date_compare(date, today) == :lt, do: "is-past", else: "")
+  defp deadline_class(date, today, label) do
+    case date_result(date) do
+      {:ok, day} ->
+        cond do
+          Date.before?(day, today) -> "is-past"
+          label == "Deadline" && Date.diff(day, today) <= 14 -> "is-soon"
+          true -> ""
+        end
+
+      _ ->
+        ""
+    end
+  end
 
   defp calendar_path(date) do
     case date_result(date) do

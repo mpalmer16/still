@@ -684,7 +684,11 @@ defmodule StillWeb.CorrespondenceLive do
       {:ok, overview} ->
         {events, events_problem} =
           if action == :home do
-            case Calendar.upcoming(location, NaiveDateTime.local_now() |> NaiveDateTime.to_date()) do
+            case Calendar.upcoming(
+                   location,
+                   NaiveDateTime.local_now() |> NaiveDateTime.to_date(),
+                   10
+                 ) do
               {:ok, events} -> {events, nil}
               {:error, message} -> {[], message}
             end
@@ -2335,6 +2339,7 @@ defmodule StillWeb.CorrespondenceLive do
         />
         <CorrespondenceFunding.editor
           :if={@live_action in [:new_funding, :funding_opportunity] && @funding_form}
+          filters={@funding_filters}
           opportunity={@funding_opportunity}
           packets={funding_packets(@overview, @funding_opportunity)}
           applications={@funding_applications}

@@ -93,6 +93,14 @@ defmodule Still.Correspondence.Planning do
       Enum.split_with(upcoming, &(&1.action_on && Date.compare(&1.action_on, immediate) != :gt))
 
     %{
+      deadlines:
+        (draft_rows ++ application_drafts ++ funding_rows ++ journal_rows)
+        |> Enum.filter(
+          &(&1.closes && Date.compare(&1.closes, today) != :lt &&
+              Date.compare(&1.closes, immediate) != :gt)
+        )
+        |> Enum.sort_by(& &1.closes, Date)
+        |> Enum.take(4),
       funding_count: length(funding),
       now: now,
       near: near,

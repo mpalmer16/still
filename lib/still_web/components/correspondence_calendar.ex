@@ -523,6 +523,7 @@ defmodule StillWeb.CorrespondenceCalendar do
                 patch={path}
                 title={value(event, :title)}
                 class={[
+                  value(event, :funding_id) && "is-funding",
                   "corr-calendar-day-event status-#{value(event, :status) || "scheduled"}",
                   value(event, :highlighted) && "is-highlighted"
                 ]}
@@ -620,7 +621,9 @@ defmodule StillWeb.CorrespondenceCalendar do
                 <p :if={value(event, :status) == "cancelled"} class="corr-calendar-cancelled-label">
                   Cancelled
                 </p>
-                <p :if={value(event, :notes)} class="corr-calendar-notes">{value(event, :notes)}</p>
+                <details :if={value(event, :notes)} class="agenda-notes">
+                  <summary>Notes</summary><p class="corr-calendar-notes">{value(event, :notes)}</p>
+                </details>
                 <a
                   :if={safe_url(value(event, :url))}
                   href={safe_url(value(event, :url))}

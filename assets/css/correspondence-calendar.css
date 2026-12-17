@@ -393,3 +393,12 @@
   .corr-calendar-day:is(.is-today, .is-selected) .corr-calendar-day-link { border: 1px solid Highlight; }
   .corr-calendar-day-dot { background: Highlight; }
 }
+
+.corr-calendar-day.is-today .corr-calendar-day-link { box-shadow: 0 0 0 1px var(--corr-accent); }
+.corr-calendar-day.is-selected { box-shadow: inset 0 0 0 2px var(--corr-accent); }
+.corr-calendar-day-event.is-funding { --calendar-chip-color: var(--corr-gold); }
+.corr-calendar-day-event.is-funding.is-highlighted { border-inline-start-width: 4px; }
+.agenda-notes summary { color: var(--corr-accent); font-size: 14px; cursor: pointer; padding-block: 5px; }
+@media (min-width: 1100px) {
+  .corr-calendar-day-events :is(.corr-calendar-day-event, .corr-calendar-task-chip) { font-size: 12px; line-height: 1.3; }
+}

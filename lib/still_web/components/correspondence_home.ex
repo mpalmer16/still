@@ -27,7 +27,17 @@ defmodule StillWeb.CorrespondenceHome do
       |> assign(:preparing_packets, preparing)
       |> assign(:awaiting_packets, awaiting)
       |> assign(:recent_responses, responses)
-      |> assign(:upcoming_events, Enum.take(assigns.upcoming_events || [], 4))
+      |> assign(
+        :deadlines,
+        case assigns.planning do
+          {:ok, plan} -> Map.get(plan, :deadlines, [])
+          _ -> []
+        end
+      )
+      |> assign(
+        :upcoming_events,
+        (assigns.upcoming_events || []) |> Enum.uniq_by(&(value(&1, :id) || &1)) |> Enum.take(4)
+      )
 
     ~H"""
     <section id="correspondence-home" class="corr-home" aria-labelledby="home-heading">
@@ -54,6 +64,19 @@ defmodule StillWeb.CorrespondenceHome do
             <p :if={@tasks == []} class="corr-home-empty">No open Next items.</p>
           </section>
 
+          <section
+            :if={@deadlines != []}
+            class="corr-home-section home-deadlines"
+            aria-labelledby="closing-heading"
+          >
+            <header class="corr-home-section-heading">
+              <h2 id="closing-heading">Closing soon</h2><span>Next 30 days</span>
+            </header>
+            <article :for={row <- @deadlines}>
+              <.link navigate={planning_path(row)}>{row.title}</.link>
+              <time datetime={Date.to_iso8601(row.closes)}>{display_date(row.closes)}</time>
+            </article>
+          </section>
           <section class="corr-home-section corr-home-coming-up" aria-labelledby="coming-up-heading">
             <header class="corr-home-section-heading">
               <h2 id="coming-up-heading">Coming up</h2>
@@ -126,7 +149,9 @@ defmodule StillWeb.CorrespondenceHome do
             </header>
             <article :for={packet <- @awaiting_packets} class="corr-home-packet">
               <div class="corr-home-meta">
-                <span>{active_status(packet)}</span><time>{submitted_date(packet)}</time>
+                <span class={if !partial_acceptance?(packet), do: "sr-only"}>{active_status(packet)}</span><time>{submitted_date(
+                  packet
+                )}</time>
               </div>
               <h3>
                 <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_destination_name(
@@ -200,7 +225,7 @@ defmodule StillWeb.CorrespondenceHome do
 
     ~H"""
     <section class="corr-home-section" aria-labelledby="planning-heading">
-      <h2 id="planning-heading">Planning</h2>
+      <h2 id="planning-heading">Looking ahead</h2>
       <p role="alert">{@message}</p>
     </section>
     """
@@ -210,10 +235,13 @@ defmodule StillWeb.CorrespondenceHome do
     assigns = assign(assigns, :plan, plan)
 
     ~H"""
-    <section id="correspondence-planning" class="corr-home-section" aria-labelledby="planning-heading">
-      <header class="corr-home-section-heading">
-        <h2 id="planning-heading">Planning</h2>
-      </header>
+    <details id="correspondence-planning" class="corr-home-section">
+      <summary id="planning-heading">
+        Looking ahead <span>Drafts, reading windows and opportunities</span>
+      </summary>
+      <p>
+        Includes drafts, linked Next items, shortlisted places and funding marked Pursue. Show monitored also includes monitored opportunities and highlights without a priority.
+      </p>
       <nav class="corr-home-actions corr-planning-controls" aria-label="Planning horizon">
         <.link
           :for={days <- [30, 60, 90]}
@@ -261,7 +289,7 @@ defmodule StillWeb.CorrespondenceHome do
           <p class="corr-home-destination">{Enum.join(row.facts, " · ")}</p>
         </article>
       </div>
-    </section>
+    </details>
     """
   end
 

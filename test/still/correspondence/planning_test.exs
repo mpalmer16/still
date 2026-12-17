@@ -5,6 +5,21 @@ defmodule Still.Correspondence.PlanningTest do
 
   @today ~D[2026-11-24]
 
+  test "closing soon uses real deadlines, independent of preparation dates" do
+    grants =
+      for {id, deadline} <- [
+            {"later", "2027-01-01"},
+            {"soon", "2026-12-04"},
+            {"past", "2026-11-22"},
+            {"today", "2026-11-24"}
+          ] do
+        opportunity(id, %{"deadline" => deadline})
+      end
+
+    plan = Planning.build(%{journals: [], packets: []}, grants, [], @today, 90, false)
+    assert Enum.map(plan.deadlines, & &1.id) == ["today", "soon"]
+  end
+
   test "uses preparation before a distant deadline and keeps the reading window intact" do
     grant = opportunity("grant", %{"prepare_on" => "2026-11-24", "deadline" => "2027-05-01"})
 

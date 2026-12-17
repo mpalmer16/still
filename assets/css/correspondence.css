@@ -950,3 +950,22 @@
 @media (hover: hover) {
   .corr-ordered-row:not(:hover, :focus-within) button:enabled { opacity: .67; }
 }
+
+.correspondence-room .corr-page { padding-top: clamp(18px, 2.25vw, 34px); }
+.correspondence-room .editorial-packet-page { padding-top: 12px; }
+.correspondence-room :is(.corr-result-count, .corr-table th[scope=col], .corr-meta, .corr-nav-count) { font-size: 13px; }
+.correspondence-room .corr-table tbody tr:hover { background-color: var(--corr-panel-raised); }
+.places-toolbar .places-views { border-radius: 10px; background: var(--corr-field); padding: 3px; gap: 2px; }
+.places-toolbar .places-views button { border-color: transparent; border-radius: 7px; background: transparent; min-height: 34px; }
+.places-toolbar .places-views button[aria-pressed=true] { background: var(--corr-accent-wash); color: var(--corr-accent); }
+.places-toolbar .places-views button:hover { color: var(--corr-ink); }
+#funding-table td:nth-child(4) { font-weight: 550; font-variant-numeric: tabular-nums; }
+#funding-table td:last-child a[target="_blank"] { color: var(--corr-muted); font-size: 13px; }
+#funding-table td:last-child a:hover { color: var(--corr-accent); text-decoration: underline; }
+.funding-date-link a.is-soon { font-weight: 600; color: var(--corr-gold); }
+#funding-form .funding-notes-field { background: var(--corr-accent-wash); padding: 16px; border-radius: var(--corr-radius); }
+#funding-form .funding-notes-content textarea { font-weight: 400; }
+@media (prefers-reduced-motion: no-preference) {
+  .correspondence-room :is(.corr-table tbody tr, .corr-ordered-row button, .corr-button, .corr-header nav a, .places-views button) { transition: color .15s, background-color .15s, border-color .15s, opacity .15s; }
+  .correspondence-room :is(.corr-popover-panel, .corr-planning-groups, .agenda-notes p) { animation: still-reveal .16s ease-out; }
+}
