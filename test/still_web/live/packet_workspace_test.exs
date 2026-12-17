@@ -25,6 +25,19 @@ defmodule StillWeb.PacketWorkspaceTest do
     %{location: location, one: one, two: two}
   end
 
+  test "filter marked works by tag in the packet picker", %{
+    conn: conn,
+    one: one,
+    two: two
+  } do
+    entry = Still.Writing.get_entry(one.entry_id)
+    :ok = Still.Writing.Tags.change(entry, "add_tag", "MFA sample")
+    {:ok, view, _} = live(conn, "/correspondence/packets/new")
+    render_change(form(view, "#packet-writing-search", %{"tag" => "MFA sample"}))
+    assert has_element?(view, "#packet-choice-#{one.id}")
+    refute has_element?(view, "#packet-choice-#{two.id}")
+  end
+
   test "name a school after saving the draft", %{conn: conn, location: loc, one: one} do
     {:ok, view, _} = live(conn, "/correspondence/packets/new")
     render_click(view, "toggle_piece", %{"id" => one.id})

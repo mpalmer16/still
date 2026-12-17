@@ -27,6 +27,22 @@ defmodule StillWeb.Room do
   end
 
   defp handle_event(
+         action,
+         %{"tag" => tag, "piece" => id},
+         %{assigns: %{entry: %Writing.Entry{} = entry}} = socket
+       )
+       when action in ["add_tag", "remove_tag"] do
+    if id == to_string(entry.id) do
+      case Writing.Tags.change(entry, action, tag) do
+        :ok -> {:halt, assign(socket, :tag_change, System.unique_integer([:positive]))}
+        {:error, message} -> {:halt, Phoenix.LiveView.put_flash(socket, :error, message)}
+      end
+    else
+      {:halt, socket}
+    end
+  end
+
+  defp handle_event(
          "set_aside_piece",
          %{"marked" => marked},
          %{assigns: %{entry: %Writing.Entry{} = entry}} = socket

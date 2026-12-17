@@ -73,6 +73,8 @@ defmodule StillWeb.CorrespondenceLive do
        revisions: [],
        journal_packets: [],
        packet_search: "",
+       packet_tags: %{},
+       packet_tag: "",
        import_plan: nil,
        import_result: nil,
        funding_opportunities: [],
@@ -878,6 +880,8 @@ defmodule StillWeb.CorrespondenceLive do
          overview: overview,
          packet: nil,
          funding_choices: funding,
+         packet_tags: Still.Writing.Tags.packet_choices(location.scope, overview.pieces),
+         packet_tag: "",
          journal: Enum.find(overview.journals, &(&1.id == defaults.journal_id)),
          page_title: "A new packet",
          form: defaults,
@@ -919,6 +923,8 @@ defmodule StillWeb.CorrespondenceLive do
          overview: overview,
          packet: packet,
          funding_choices: funding,
+         packet_tags: Still.Writing.Tags.packet_choices(location.scope, overview.pieces),
+         packet_tag: "",
          journal: Enum.find(overview.journals, &(&1.id == packet.journal_id)),
          form: packet,
          overlap: overlap,
@@ -1578,8 +1584,8 @@ defmodule StillWeb.CorrespondenceLive do
   def handle_event("search", %{"search" => value}, socket),
     do: {:noreply, assign(socket, search: value, works_limit: 40)}
 
-  def handle_event("packet_search", %{"search" => value}, socket),
-    do: {:noreply, assign(socket, packet_search: value)}
+  def handle_event("packet_search", %{"search" => value} = params, socket),
+    do: {:noreply, assign(socket, packet_search: value, packet_tag: params["tag"] || "")}
 
   def handle_event("more_works", _, socket) do
     {:noreply,
@@ -2516,8 +2522,23 @@ defmodule StillWeb.CorrespondenceLive do
                 aria-label="Find writing for this packet"
                 placeholder="Find a title or line…"
               />
+              <select
+                :if={map_size(@packet_tags) > 0}
+                name="tag"
+                aria-label="Filter marked works by tag"
+              >
+                <option value="">All tags</option>
+                <option
+                  :for={tag <- Enum.sort_by(Map.keys(@packet_tags), &String.downcase/1)}
+                  value={tag}
+                  selected={@packet_tag == tag}
+                >
+                  {tag}
+                </option>
+              </select>
             </form>
             <p class="corr-meta">Choose current saved writing. Its order is yours to arrange.</p>
+            <% choices = filtered_pieces(@overview.pieces, @packet_search, @packet_tags[@packet_tag]) %>
             <% placements = Correspondence.packet_placements(@overview, @packet && @packet.id) %>
             <div
               :if={!@packet || @packet.status == "preparing"}
@@ -2526,7 +2547,7 @@ defmodule StillWeb.CorrespondenceLive do
               aria-label="Saved writing to choose from"
             >
               <article
-                :for={piece <- filtered_pieces(@overview.pieces, @packet_search)}
+                :for={piece <- choices}
                 id={"packet-choice-#{piece.id}"}
                 class="corr-select-row"
               >
@@ -2558,7 +2579,7 @@ defmodule StillWeb.CorrespondenceLive do
                 >{if piece.id in (@form[:piece_ids] || []), do: "Added ✓", else: "Add +"}</button>
               </article>
             </div>
-            <p :if={filtered_pieces(@overview.pieces, @packet_search) == []} class="corr-empty-side">
+            <p :if={choices == []} class="corr-empty-side">
               No marked works match. Mark a piece in Write or try another search.
             </p>
           </section>
@@ -3023,7 +3044,10 @@ defmodule StillWeb.CorrespondenceLive do
     """
   end
 
-  defp filtered_pieces(pieces, search), do: Correspondence.search_pieces(pieces, search)
+  defp filtered_pieces(pieces, search, tagged_ids) do
+    pieces = if tagged_ids, do: Enum.filter(pieces, &(&1.id in tagged_ids)), else: pieces
+    Correspondence.search_pieces(pieces, search)
+  end
 
   defp overlap_journal_name(%{journal: %{name: name}}), do: name
 

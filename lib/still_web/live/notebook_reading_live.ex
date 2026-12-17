@@ -406,7 +406,12 @@ defmodule StillWeb.NotebookReadingLive do
               placements={@packet_placements}
             />
             <div class="reading-foot">
-              <.set_aside_mark :if={!@version} entry={@entry} change={assigns[:set_aside_change]} />
+              <.set_aside_mark
+                :if={!@version}
+                entry={@entry}
+                change={assigns[:set_aside_change]}
+                tag_change={assigns[:tag_change]}
+              />
               <button
                 :if={
                   !@version && @location.available &&

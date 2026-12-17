@@ -5,6 +5,30 @@ defmodule StillWeb.ArchiveLiveTest do
   alias Still.{Repo, Storage, Writing}
   alias Still.Writing.CollectionLock
 
+  test "reader tags are reusable and filter Find independently of text", %{conn: conn} do
+    {:ok, first} = Writing.save_entry(nil, "A quiet shore")
+    {:ok, second} = Writing.save_entry(nil, "A quiet forest")
+    {:ok, reader, _} = live(conn, ~p"/w/#{first.id}")
+    render_submit(form(reader, ".piece-tags form", %{"tag" => "Winter sky"}))
+    assert has_element?(reader, ".piece-tags button", "Winter sky")
+    {:ok, other, _} = live(conn, ~p"/w/#{second.id}")
+    assert has_element?(other, "#tag-choices option[value='Winter sky']")
+    {:ok, view, _} = live(conn, ~p"/pages")
+
+    render_change(
+      form(view, "#search-form", %{"search" => %{"query" => "quiet", "tag" => "Winter sky"}})
+    )
+
+    assert has_element?(view, ".entry-row", "shore")
+    refute has_element?(view, ".entry-row", "forest")
+    assert has_element?(view, "a[href*='tag=Winter+sky']")
+    render_submit(form(other, ".piece-tags form", %{"tag" => "winter SKY"}))
+    assert Writing.Tags.names() == ["Winter sky"]
+    render_click(element(reader, ".piece-tags button[phx-click=remove_tag]"))
+    assert Writing.Tags.for_entry(first) == []
+    assert Writing.Tags.for_entry(second) == ["Winter sky"]
+  end
+
   test "pages can be found by a phrase and opened", %{conn: conn} do
     {:ok, matched} = Writing.save_entry(nil, "An imaginary quartet played in the cellar")
     {:ok, _} = Writing.save_entry(nil, "The garden was quiet")

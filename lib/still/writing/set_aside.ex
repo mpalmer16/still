@@ -2,6 +2,7 @@ defmodule Still.Writing.SetAside do
   @moduledoc "Remember pieces for another reading without changing their text."
 
   import Ecto.Query
+  import Still.Writing.PieceIdentity
   alias Still.{LocalRecord, Repo}
   alias Still.Writing.Entry
 
@@ -54,15 +55,6 @@ defmodule Still.Writing.SetAside do
 
     :ok
   end
-
-  defp identity(%Entry{file_id: id, collection_scope: scope})
-       when is_binary(id) and is_binary(scope),
-       do: {scope, "file:" <> id}
-
-  defp identity(%Entry{origin: "before", source_key: key}) when is_binary(key) and key != "",
-    do: {"local", "source:" <> key}
-
-  defp identity(%Entry{id: id}), do: {"local", "entry:#{id}"}
 
   defp unavailable, do: {:error, "Reopen this piece before changing Set aside."}
 end

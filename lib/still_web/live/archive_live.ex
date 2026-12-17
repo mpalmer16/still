@@ -30,6 +30,7 @@ defmodule StillWeb.ArchiveLive do
     query = Writing.search_query(params["q"])
     earlier = params["earlier"] == "1"
     written = params["written"] == "1"
+    tag = Writing.search_query(params["tag"])
     set_aside = params["aside"] == "1"
 
     shown_count = normalized_shown(params["shown"])
@@ -37,6 +38,7 @@ defmodule StillWeb.ArchiveLive do
     results =
       Writing.find_entry_window(
         query: query,
+        tag: tag,
         earlier: earlier,
         scope: if(set_aside, do: :set_aside, else: :all),
         limit: shown_count + 1
@@ -52,6 +54,8 @@ defmodule StillWeb.ArchiveLive do
      |> assign(:collection_problem, Writing.refresh_files())
      |> assign(:earlier, earlier)
      |> assign(:written, written)
+     |> assign(:tag, tag)
+     |> assign(:tags, Writing.Tags.names())
      |> assign(:set_aside, set_aside)
      |> assign(:form, to_form(%{"query" => query}, as: :search))
      |> assign(:offset, length(shown))
@@ -67,6 +71,7 @@ defmodule StillWeb.ArchiveLive do
   def handle_event("retry", _, socket) do
     handle_params(
       %{
+        "tag" => socket.assigns.tag,
         "aside" => if(socket.assigns.set_aside, do: "1"),
         "q" => socket.assigns.query,
         "earlier" => if(socket.assigns.earlier, do: "1", else: "0"),
@@ -85,6 +90,8 @@ defmodule StillWeb.ArchiveLive do
         Map.get(attrs, "written", to_string(socket.assigns.written)) in ["true", "1"]
       ) ++ if(socket.assigns.set_aside, do: [aside: "1"], else: [])
 
+    tag = Writing.search_query(attrs["tag"])
+    params = if tag == "", do: params, else: Keyword.put(params, :tag, tag)
     path = if params == [], do: ~p"/pages", else: ~p"/pages?#{params}"
     {:noreply, push_patch(socket, to: path)}
   end
@@ -92,6 +99,7 @@ defmodule StillWeb.ArchiveLive do
   def handle_event("more", _, socket) do
     handle_params(
       %{
+        "tag" => socket.assigns.tag,
         "aside" => if(socket.assigns.set_aside, do: "1"),
         "q" => socket.assigns.query,
         "earlier" => if(socket.assigns.earlier, do: "1", else: "0"),
@@ -140,9 +148,10 @@ defmodule StillWeb.ArchiveLive do
       if(earlier, do: [earlier: "1"], else: []) ++ if(written, do: [written: "1"], else: [])
   end
 
-  defp result_path(result, query, earlier, written, shown, set_aside) do
+  defp result_path(result, query, earlier, written, shown, set_aside, tag) do
     context = %{
       "from" => "find",
+      "tag" => tag,
       "q" => query,
       "earlier" => earlier,
       "written" => written,
@@ -252,6 +261,19 @@ defmodule StillWeb.ArchiveLive do
               checked={@earlier}
             /> Include earlier words
           </label>
+          <label :if={@tags != [] or @tag != ""} class="tag-filter">
+            Tag
+            <select name="search[tag]" id="search-tag">
+              <option value="">All tags</option>
+              <option
+                :for={tag <- Enum.uniq(@tags ++ List.wrap(if @tag != "", do: @tag))}
+                selected={tag == @tag}
+                value={tag}
+              >
+                {tag}
+              </option>
+            </select>
+          </label>
         </.form>
         <p id="search-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {cond do
@@ -273,7 +295,9 @@ defmodule StillWeb.ArchiveLive do
           >
             <.link
               id={"link-#{id}"}
-              navigate={result_path(result, @query, @earlier, @written, @shown_count, @set_aside)}
+              navigate={
+                result_path(result, @query, @earlier, @written, @shown_count, @set_aside, @tag)
+              }
               class="entry-row"
               phx-mounted={if @selected_at == result_anchor(result), do: JS.focus(to: "#link-#{id}")}
             >

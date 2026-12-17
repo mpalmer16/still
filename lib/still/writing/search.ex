@@ -61,7 +61,7 @@ defmodule Still.Writing.Search do
     entries =
       if opts[:scope] == :set_aside, do: Still.Writing.SetAside.keep_only(entries), else: entries
 
-    entries = stable_file_order(entries)
+    entries = entries |> Still.Writing.Tags.filter(opts[:tag]) |> stable_file_order()
 
     entries
     |> Stream.flat_map(fn entry ->

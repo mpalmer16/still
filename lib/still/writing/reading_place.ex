@@ -29,6 +29,8 @@ defmodule Still.Writing.ReadingPlace do
       "written" => boolean(value(params, "written"))
     }
 
+    tag = Still.Writing.Search.query(value(params, "tag"))
+    context = if tag == "", do: context, else: Map.put(context, "tag", tag)
     if boolean(value(params, "aside")), do: Map.put(context, "aside", "1"), else: context
   end
 
@@ -173,6 +175,7 @@ defmodule Still.Writing.ReadingPlace do
         "at" -> :at
         "version" -> :version
         "written" -> :written
+        "tag" -> :tag
         "aside" -> :aside
       end
 

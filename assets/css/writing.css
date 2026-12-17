@@ -325,3 +325,25 @@
 }
 
 .writing-frame .set-aside-correspondence { margin: 0 20px 12px; }
+
+.piece-tags, .piece-tags form, .tag-filter {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--soft);
+}
+.piece-tags summary { cursor: pointer; list-style: none; }
+.piece-tags summary::-webkit-details-marker { display: none; }
+.piece-tags > button, .piece-tags input, .tag-filter select {
+  padding: 5px 11px;
+  color: var(--warm);
+  border: 1px solid var(--palette-line);
+  border-radius: 14px;
+  background: var(--writing-accent-fill);
+  max-width: min(65vw, 24rem);
+  overflow-wrap: anywhere;
+}
+.piece-tags > button, .tag-filter select { cursor: pointer; }
+.tag-filter { margin-inline-start: 16px; }

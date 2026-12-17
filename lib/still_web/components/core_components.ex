@@ -30,6 +30,8 @@ defmodule StillWeb.CoreComponents do
   attr :entry, :any, required: true
   attr :change, :any, default: nil
 
+  attr :tag_change, :integer, default: nil
+
   def set_aside_mark(assigns) do
     marked? =
       case assigns.change do
@@ -37,7 +39,12 @@ defmodule StillWeb.CoreComponents do
         _ -> Still.Writing.SetAside.marked?(assigns.entry)
       end
 
-    assigns = assign(assigns, :marked, marked?)
+    assigns =
+      assign(assigns,
+        marked: marked?,
+        tags: Still.Writing.Tags.for_entry(assigns.entry),
+        choices: Still.Writing.Tags.names()
+      )
 
     ~H"""
     <button
@@ -51,6 +58,33 @@ defmodule StillWeb.CoreComponents do
     >
       {if @marked, do: "Remove from Set aside", else: "Set aside"}
     </button>
+    <div class="piece-tags">
+      <button
+        :for={tag <- @tags}
+        type="button"
+        phx-click="remove_tag"
+        phx-value-piece={@entry.id}
+        phx-value-tag={tag}
+        aria-label={"Remove tag " <> tag}
+      >{tag} ×</button>
+      <details id={"piece-tags-#{@entry.id}"}>
+        <summary class="quiet-link">Add tag</summary>
+        <form id={"tag-form-#{@entry.id}-#{@tag_change}"} phx-submit="add_tag">
+          <input type="hidden" name="piece" value={@entry.id} />
+          <input
+            list="tag-choices"
+            name="tag"
+            maxlength="80"
+            required
+            autocomplete="off"
+            aria-label="Tag name"
+            placeholder="New or existing tag"
+          />
+          <datalist id="tag-choices"><option :for={tag <- @choices -- @tags} value={tag}></option></datalist>
+          <button type="submit" class="quiet-link">Add</button>
+        </form>
+      </details>
+    </div>
     """
   end
 

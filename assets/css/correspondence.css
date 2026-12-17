@@ -212,6 +212,15 @@
 .editorial-packet-library .corr-section-heading { flex-wrap: wrap; gap: 4px 14px; }
 .editorial-packet-library .corr-section-heading .corr-text-link { font-size: 13px; }
 .editorial-packet-search input { font-size: 16px; }
+.editorial-packet-search select {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  color: var(--corr-ink);
+  background: var(--corr-field);
+  border: 1px solid var(--corr-line);
+  border-radius: 9px;
+}
 .corr-piece-select { max-height: 65vh; overflow-y: auto; padding-right: 7px; scrollbar-color: var(--corr-line) transparent; }
 .corr-select-row { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 18px 0; border-top: 1px solid var(--corr-line); }
 .corr-select-row .corr-work-title { font-size: 22px; }
