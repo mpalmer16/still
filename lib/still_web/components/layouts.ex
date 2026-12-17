@@ -14,6 +14,7 @@ defmodule StillWeb.Layouts do
   attr :writing_menu_open, :boolean, default: false
   attr :writing_picker_open, :boolean, default: false
   attr :file_exports, :boolean, default: false
+  attr :reader_origin, :map, default: %{}
   attr :correspondence, :boolean, default: false
   attr :book_reader, :boolean, default: false
   attr :room_width, :integer, default: 0
@@ -101,7 +102,11 @@ defmodule StillWeb.Layouts do
             >Read</.link>
             <.link
               id="open-correspondence"
-              navigate={~p"/correspondence"}
+              navigate={
+                if @reader_origin == %{},
+                  do: ~p"/correspondence",
+                  else: ~p"/correspondence?#{@reader_origin}"
+              }
               aria-current={if @active == "correspondence", do: "page"}
               class={if(@active == "correspondence", do: "nav-active", else: nil)}
             >Correspondence</.link>

@@ -24,6 +24,25 @@ defmodule StillWeb.ReaderPacketTest do
     %{folder: folder, location: Storage.collection_location()}
   end
 
+  test "Correspondence returns to the notebook reading and Find context", %{
+    conn: conn,
+    folder: folder
+  } do
+    source = notebook_piece(folder, "Field book 4", "04a", "River:", "The quiet river")
+    id = source.entry_id
+    {:ok, reader, _} = live(conn, ~p"/notebooks/read/#{id}?from=find&q=river&tag=Winter")
+    assert has_element?(reader, "#open-correspondence[href='/correspondence?reading=#{id}']")
+    {:ok, home, _} = live(conn, ~p"/correspondence?reading=#{id}")
+
+    assert has_element?(
+             home,
+             "#back-to-still[href^='/notebooks/read/#{id}?'][href*='q=river'][href*='tag=Winter']"
+           )
+
+    {:ok, other, _} = live(conn, ~p"/correspondence?reading=invalid")
+    assert has_element?(other, "#back-to-still[href='/']")
+  end
+
   test "notebook reading appends once to an existing draft without disturbing reader context", %{
     conn: conn,
     folder: folder,

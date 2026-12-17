@@ -45,7 +45,7 @@ defmodule StillWeb.CorrespondenceLive do
   ]
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     appearance = Appearance.current()
 
     {:ok,
@@ -54,6 +54,7 @@ defmodule StillWeb.CorrespondenceLive do
      |> allow_upload(:events, accept: ~w(.json), max_entries: 1, max_file_size: 1_048_576)
      |> allow_upload(:funding, accept: ~w(.json), max_entries: 1, max_file_size: 1_048_576)
      |> assign(
+       still_path: still_path(params),
        notice: nil,
        problem: nil,
        search: "",
@@ -126,6 +127,30 @@ defmodule StillWeb.CorrespondenceLive do
        last_packet_export: nil
      )}
   end
+
+  # Rebuild only known local reader routes. Never accept a redirect URL.
+  defp still_path(%{"reading" => id}) do
+    case Still.Writing.ReadingPlace.last() do
+      %{entry: entry} = place ->
+        if to_string(entry.id) == id, do: StillWeb.ReadingLinks.resume(place), else: ~p"/"
+
+      _ ->
+        ~p"/"
+    end
+  end
+
+  defp still_path(%{"wander" => id}) when is_binary(id) do
+    if Regex.match?(~r/\A[1-9][0-9]{0,17}\z/, id), do: ~p"/w/#{id}?read=1", else: ~p"/"
+  end
+
+  defp still_path(%{"saved" => id}) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, uuid} -> ~p"/writing/#{uuid}"
+      _ -> ~p"/"
+    end
+  end
+
+  defp still_path(_), do: ~p"/"
 
   @impl true
   def handle_params(params, _uri, socket) do
@@ -2266,14 +2291,6 @@ defmodule StillWeb.CorrespondenceLive do
   defp checked?(value), do: value in [true, "true", "on", 1]
   defp title(piece), do: Poems.display_title(piece)
 
-  defp opening(body),
-    do:
-      body
-      |> String.split("\n")
-      |> Enum.drop_while(&(String.trim(&1) == ""))
-      |> Enum.take(3)
-      |> Enum.join("\n")
-
   defp home_counts(
          %{live_action: :home, location: %{available: true}, overview: overview} = assigns
        ) do
@@ -2304,6 +2321,7 @@ defmodule StillWeb.CorrespondenceLive do
       appearance_color={@correspondence_color}
       live_action={@live_action}
       counts={home_counts(assigns)}
+      still_path={@still_path}
       places_path={places_path(@places_filters)}
       funding_section?={@funding_section?}
       problem={@problem}
@@ -2566,7 +2584,7 @@ defmodule StillWeb.CorrespondenceLive do
                 <div>
                   <.link patch={~p"/correspondence/writing/#{piece.id}"} class="corr-work-title">{title(
                     piece
-                  )}</.link><p>{opening(piece.body)}</p>
+                  )}</.link><p>{Still.Writing.Search.opening_preview(piece.body, title(piece))}</p>
                   <ul
                     :if={Map.has_key?(placements, piece.id)}
                     class="packet-piece-placements"

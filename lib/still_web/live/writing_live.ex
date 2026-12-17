@@ -1410,6 +1410,7 @@ defmodule StillWeb.WritingLive do
   def render(assigns) do
     ~H"""
     <Layouts.app
+      reader_origin={if @piece && !@editing, do: %{saved: @piece.id}, else: %{}}
       flash={@flash}
       active={if @notebook, do: "notebooks", else: if(@editing, do: "write", else: "saved")}
       room_color={@room_color}
@@ -1450,10 +1451,13 @@ defmodule StillWeb.WritingLive do
             @piece.token -> "Saved on this Mac"
             true -> "Local draft · not saved as a file"
           end}</span>
-          <span :if={@piece.token || @draft.notebook_id not in [nil, ""]} class="save-destination">
-            {if @piece.token,
-              do: Map.get(@piece, :relative_path),
-              else: notebook_label(@draft.notebook_id, @notebooks)}
+          <span class="save-destination">
+            {cond do
+              @piece.token -> @piece.relative_path
+              @draft.relative_path not in [nil, ""] -> @draft.relative_path
+              @unplaced_requested? -> notebook_label(@draft.notebook_id, @notebooks) <> " · Unplaced"
+              true -> save_destination(@save_location)
+            end}
           </span>
           <div class="footer-actions">
             <.link :if={@reference_return} navigate={@reference_return} class="quiet-link">Back to surrounding writing</.link>

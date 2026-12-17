@@ -259,6 +259,7 @@ defmodule StillWeb.NotebookReadingLive do
   def render(assigns) do
     ~H"""
     <Layouts.app
+      reader_origin={if @entry, do: %{reading: @entry.id}, else: %{}}
       flash={@flash}
       active="notebooks"
       room_color={@room_color}

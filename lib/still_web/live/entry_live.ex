@@ -1005,6 +1005,13 @@ defmodule StillWeb.EntryLive do
 
     ~H"""
     <Layouts.app
+      reader_origin={
+        cond do
+          @editing || !@entry -> %{}
+          @focused_reading -> %{reading: @entry.id}
+          true -> %{wander: @entry.id}
+        end
+      }
       flash={@flash}
       active={
         cond do

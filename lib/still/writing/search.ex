@@ -159,12 +159,21 @@ defmodule Still.Writing.Search do
       version: version,
       title: title,
       excerpt:
-        if(query == "" && is_nil(words.title) && is_nil(entry.file_id),
-          do: continuation(words.body),
-          else: preview(passage.excerpt, title)
-        ),
+        cond do
+          query == "" && is_nil(words.title) && is_nil(entry.file_id) -> continuation(words.body)
+          query == "" || passage.line in [nil, 1] -> opening_preview(words.body, title)
+          true -> preview(passage.excerpt, title)
+        end,
       line: passage.line
     }
+  end
+
+  def opening_preview(body, title) do
+    preview(body, title)
+    |> String.split("\n", trim: true)
+    |> Enum.take(2)
+    |> Enum.join("\n")
+    |> String.slice(0, 220)
   end
 
   # Trim redundant opening lines in previews only. Passage anchors stay in the original text.

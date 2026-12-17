@@ -55,6 +55,7 @@ defmodule StillWeb.CorrespondenceWorkspace do
   attr :appearance_color, :string, required: true
   attr :live_action, :atom, default: nil
   attr :counts, :map, default: %{}
+  attr :still_path, :string, default: "/"
   attr :places_path, :string, default: nil
   attr :funding_section?, :boolean, default: false
   attr :active_next?, :boolean, default: false
@@ -189,7 +190,7 @@ defmodule StillWeb.CorrespondenceWorkspace do
                 </form>
               </div>
             </details>
-            <.link id="back-to-still" navigate={~p"/"} class="corr-return">
+            <.link id="back-to-still" navigate={@still_path} class="corr-return">
               Back to Still <span aria-hidden="true">↗</span>
             </.link>
           </div>

@@ -29,6 +29,13 @@ defmodule StillWeb.ArchiveLiveTest do
     assert Writing.Tags.for_entry(second) == ["Winter sky"]
   end
 
+  test "opening previews skip repeated titles and retain the first two lines" do
+    assert Writing.Search.opening_preview(
+             "Winter\n\nWinter\n\n  A frozen lake\nAt dawn\nLast line",
+             "Winter"
+           ) == "  A frozen lake\nAt dawn"
+  end
+
   test "pages can be found by a phrase and opened", %{conn: conn} do
     {:ok, matched} = Writing.save_entry(nil, "An imaginary quartet played in the cellar")
     {:ok, _} = Writing.save_entry(nil, "The garden was quiet")

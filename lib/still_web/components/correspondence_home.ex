@@ -109,6 +109,34 @@ defmodule StillWeb.CorrespondenceHome do
               <.link patch={~p"/correspondence/calendar/import"}>Import events</.link>
             </div>
           </section>
+          <section class="corr-home-section corr-home-history" aria-labelledby="history-heading">
+            <header class="corr-home-section-heading">
+              <h2 id="history-heading">Recent responses</h2>
+              <.link patch={~p"/correspondence/packets"}>Packet history</.link>
+            </header>
+            <article
+              :for={{packet, event} <- @recent_responses}
+              class="corr-home-packet corr-home-response"
+            >
+              <div class="corr-home-meta">
+                <span data-response={value(event, :status, value(packet, :status))}>{reply_status(
+                  packet,
+                  event
+                )}</span><time>{display_date(value(event, :date))}</time>
+              </div>
+              <p>
+                <span>{packet_destination_name(@journals, packet) || packet_title(packet)}</span>
+                <span aria-hidden="true"> · </span>
+                <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
+              </p>
+              <p :if={has_text?(value(event, :note))} class="corr-home-response-note">
+                {summary_text(value(event, :note), 160)}
+              </p>
+            </article>
+            <p :if={@recent_responses == []} class="corr-home-empty">
+              Recorded responses will appear here.
+            </p>
+          </section>
         </div>
         <div class="corr-home-stack corr-home-submissions">
           <section class="corr-home-section corr-home-preparing" aria-labelledby="preparing-heading">
@@ -179,35 +207,6 @@ defmodule StillWeb.CorrespondenceHome do
             </article>
             <p :if={@awaiting_packets == []} class="corr-home-empty">
               Nothing is awaiting a reply just now.
-            </p>
-          </section>
-
-          <section class="corr-home-section corr-home-history" aria-labelledby="history-heading">
-            <header class="corr-home-section-heading">
-              <h2 id="history-heading">Recent responses</h2>
-              <.link patch={~p"/correspondence/packets"}>Packet history</.link>
-            </header>
-            <article
-              :for={{packet, event} <- @recent_responses}
-              class="corr-home-packet corr-home-response"
-            >
-              <div class="corr-home-meta">
-                <span data-response={value(event, :status, value(packet, :status))}>{reply_status(
-                  packet,
-                  event
-                )}</span><time>{display_date(value(event, :date))}</time>
-              </div>
-              <p>
-                <span>{packet_destination_name(@journals, packet) || packet_title(packet)}</span>
-                <span aria-hidden="true"> · </span>
-                <.link patch={~p"/correspondence/packets/#{packet.id}"}>{packet_title(packet)}</.link>
-              </p>
-              <p :if={has_text?(value(event, :note))} class="corr-home-response-note">
-                {summary_text(value(event, :note), 160)}
-              </p>
-            </article>
-            <p :if={@recent_responses == []} class="corr-home-empty">
-              Recorded responses will appear here.
             </p>
           </section>
         </div>
