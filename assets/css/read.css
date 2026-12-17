@@ -294,3 +294,34 @@
 .read-page-turns button:disabled { opacity: .5; cursor: default; }
 
 .site-frame:has(.read-reader[data-reading-mode="pages"])::after { display: none; }
+
+/* Keep cover art intact and give books without artwork a cloth spine. */
+.read-books { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: clamp(1rem, 2vw, 1.8rem); }
+.read-books a { grid-template-rows: auto auto auto; gap: .4rem; padding: .85rem; }
+.read-book-cover {
+  width: 100%; aspect-ratio: 2 / 3; min-height: 0;
+  border-radius: 3px 7px 7px 3px; box-shadow: 0 6px 14px rgb(0 0 0 / .18);
+}
+.read-book-cover img { min-width: 0; }
+.read-book-cover:has(.read-cover-title) {
+  --cloth: var(--warm);
+  background: linear-gradient(90deg, #0002 0 3%, #fff1 4%, transparent 6%),
+    color-mix(in srgb, var(--cloth) 21%, var(--night));
+  border: 1px solid color-mix(in srgb, var(--cloth) 25%, transparent);
+}
+.read-books li:nth-child(3n+2) .read-book-cover:has(.read-cover-title) { --cloth: #8ab49d; }
+.read-books li:nth-child(3n) .read-book-cover:has(.read-cover-title) { --cloth: #b49ac4; }
+.read-cover-title { margin: .9rem; padding: .85rem .15rem; border-block: 1px solid var(--palette-line); font: 1.25rem/1.25 var(--serif); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.read-book-title { font: 1.25rem/1.2 var(--serif); }
+.read-book-location { color: var(--muted); font: 13px/1.4 system-ui; font-variant-numeric: tabular-nums; }
+.read-book-resume { font-size: .85rem; }
+.read-current a { border-color: var(--warm); background: color-mix(in srgb, var(--warm) 7%, var(--palette-panel)); }
+.read-current .read-book-resume { font-weight: 600; }
+.read-reader[data-reading-mode="pages"] .read-page-turns { justify-content: center; gap: clamp(4px, 2vw, 24px); }
+.read-page-status { text-align: center; font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .read-books a, .read-book-cover { transition: border-color .17s, background-color .17s, transform .17s; }
+  .read-books a:hover .read-book-cover { transform: translateY(-2px); }
+  .read-reader :is(.read-toolbar, .read-page-turns) { transition: opacity .2s; }
+  .read-reader:has(.read-pages:hover):not(:focus-within, :has(details[open]), [data-contents-open]) :is(.read-toolbar, .read-page-turns) { opacity: .62; }
+}

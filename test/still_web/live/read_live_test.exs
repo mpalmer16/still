@@ -89,6 +89,7 @@ defmodule StillWeb.ReadLiveTest do
     {:ok, shelf, _} = live(conn, ~p"/read")
     assert has_element?(shelf, ".read-books a", "Collected Verse")
     assert has_element?(shelf, ".read-book-resume", "Continue reading")
+    assert has_element?(shelf, ".read-current .read-book-location", "Page 4 of 5")
     {:ok, reader, _} = live(conn, ~p"/read/books/#{id}")
     assert has_element?(reader, "[phx-hook=PdfReader][data-page='3']")
     refute has_element?(reader, "[data-annotation-form]")
@@ -133,6 +134,7 @@ defmodule StillWeb.ReadLiveTest do
     location = %{"file" => "Book/Poems.xhtml", "offset" => 35}
     render_hook(reader, "position", location)
     assert Read.position(id) == location
+    assert [%{"current" => true, "location_label" => "Section 1 of 1"}] = Read.shelf()
 
     for kind <- ~w(bookmark favorite highlight note) do
       render_hook(

@@ -34,12 +34,20 @@ final class PDFReadingView: NSView, PDFViewDelegate {
         heading.lineBreakMode = .byTruncatingTail
         heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        for button in [back, fit, previous, next] {
+            button.isBordered = false
+            button.font = .systemFont(ofSize: 14)
+            button.contentTintColor = .labelColor
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        heading.toolTip = title
         [back, heading, fit].forEach(toolbar.addArrangedSubview)
         toolbar.spacing = 12
         [previous, status, next].forEach(footer.addArrangedSubview)
-        footer.spacing = 16
+        footer.spacing = 24
         status.alignment = .center
-        status.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        status.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        status.textColor = .secondaryLabelColor
 
         pdf.delegate = self
         pdf.displayMode = .singlePage
@@ -51,6 +59,9 @@ final class PDFReadingView: NSView, PDFViewDelegate {
         pdf.document = document
 
         [toolbar, pdf, footer].forEach(addSubview)
+        pdf.addTrackingArea(NSTrackingArea(rect: .zero,
+            options: [.activeInKeyWindow, .mouseEnteredAndExited, .inVisibleRect],
+            owner: self, userInfo: nil))
         NotificationCenter.default.addObserver(self, selector: #selector(pageChanged),
                                                name: .PDFViewPageChanged, object: pdf)
     }
@@ -81,6 +92,21 @@ final class PDFReadingView: NSView, PDFViewDelegate {
         if lastWidth != pdf.bounds.width {
             lastWidth = pdf.bounds.width
             fitWidth()
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { setReading(true) }
+    override func mouseExited(with event: NSEvent) { setReading(false) }
+
+    private func setReading(_ reading: Bool) {
+        let accessibility = NSWorkspace.shared
+        let dim = reading && !accessibility.accessibilityDisplayShouldIncreaseContrast
+            && !accessibility.accessibilityDisplayShouldReduceMotion
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = accessibility.accessibilityDisplayShouldReduceMotion ? 0 : 0.18
+            for bar in [toolbar, footer] {
+                bar.animator().alphaValue = dim ? 0.7 : 1
+            }
         }
     }
 

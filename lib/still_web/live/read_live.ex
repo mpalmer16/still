@@ -66,7 +66,7 @@ defmodule StillWeb.ReadLive do
   end
 
   defp library do
-    Enum.map(Read.library(), fn book -> Map.put(book, "position", Read.position(book["id"])) end)
+    Read.shelf()
   end
 
   defp annotation_label(%{"kind" => "bookmark"}), do: "Bookmark"
@@ -112,7 +112,7 @@ defmodule StillWeb.ReadLive do
             else: "Add an EPUB to start reading."}
         </p>
         <ul :if={@library != []} class="read-books">
-          <li :for={book <- @library}>
+          <li :for={book <- @library} class={if book["current"], do: "read-current"}>
             <.link navigate={~p"/read/books/#{book["id"]}"}>
               <span class="read-book-cover" aria-hidden="true">
                 <img
@@ -124,8 +124,13 @@ defmodule StillWeb.ReadLive do
                 <span :if={!book["cover"]} class="read-cover-title">{book["title"]}</span>
               </span>
               <span class="read-book-title">{book["title"]}</span>
-              <small :if={book["format"] == "pdf"} class="read-book-author">PDF</small>
+
               <span :if={book["author"]} class="read-book-author">{book["author"]}</span>
+              <small class="read-book-location">
+                {if book["format"] == "pdf", do: "PDF", else: "EPUB"}<span :if={
+                  book["location_label"]
+                }> · {book["location_label"]}</span>
+              </small>
               <small :if={book["position"]} class="read-book-resume">Continue reading
               <span aria-hidden="true">→</span></small>
             </.link>

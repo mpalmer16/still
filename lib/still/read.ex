@@ -100,6 +100,44 @@ defmodule Still.Read do
     |> Enum.map(fn {id, data} -> Map.put(data, "id", id) end)
   end
 
+  @doc "Most recently resumed book first, then the rest of the shelf in import order."
+  def shelf do
+    books = library()
+
+    positions =
+      Repo.all(
+        from r in LocalRecord,
+          where: r.scope == @scope and r.kind == "position",
+          order_by: [desc: r.updated_at, desc: r.id],
+          select: {r.record_key, r.data}
+      )
+
+    ids = MapSet.new(books, & &1["id"])
+    current = Enum.find_value(positions, fn {id, _} -> if MapSet.member?(ids, id), do: id end)
+    by_id = Map.new(positions)
+
+    Enum.map(books, fn book ->
+      position = by_id[book["id"]]
+
+      Map.merge(book, %{
+        "position" => position,
+        "current" => book["id"] == current,
+        "location_label" => location_label(book, position)
+      })
+    end)
+    |> Enum.sort_by(&(!&1["current"]))
+  end
+
+  defp location_label(%{"format" => "pdf", "page_count" => total}, %{"page" => page}),
+    do: "Page #{page + 1} of #{total}"
+
+  defp location_label(%{"spine" => spine}, %{"file" => file}) do
+    if index = Enum.find_index(spine, &(&1 == file)),
+      do: "Section #{index + 1} of #{length(spine)}"
+  end
+
+  defp location_label(_, _), do: nil
+
   def get(id) do
     case from(record in LocalRecord,
            where: record.scope == @scope and record.kind == "book" and record.record_key == ^id,
