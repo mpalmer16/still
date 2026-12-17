@@ -61,6 +61,7 @@ defmodule Still.Correspondence.PacketDirectory do
 
   defp destination_type(packet) do
     cond do
+      is_binary(get(packet, :school_name)) -> "school"
       get(packet, :funding_id) -> "funding"
       get(packet, :journal_id) -> "journal"
       true -> "unchosen"
@@ -123,7 +124,8 @@ defmodule Still.Correspondence.PacketDirectory do
     %{
       q: query(get(p, :q)),
       status: enum(get(p, :status), @statuses, "all"),
-      destination: enum(get(p, :destination), ~w(all chosen unchosen journal funding), "all"),
+      destination:
+        enum(get(p, :destination), ~w(all chosen unchosen journal funding school), "all"),
       sort: enum(get(p, :sort), @sorts, "recent"),
       direction: enum(get(p, :direction), ~w(asc desc), "desc"),
       page: positive(get(p, :page), 1)

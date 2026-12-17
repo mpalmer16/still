@@ -153,7 +153,11 @@ defmodule Still.Correspondence.Planning do
     row("packet", packet.id, packet.title || "Untitled packet",
       opens: details && details.opens,
       closes: details && details.closes,
-      context: if(details, do: details.title, else: "No destination chosen"),
+      context:
+        if(details,
+          do: details.title,
+          else: Map.get(packet, :journal_name) || "No destination chosen"
+        ),
       facts: ["Packet in preparation" | if(details, do: details.facts, else: [])],
       commitment?: true
     )

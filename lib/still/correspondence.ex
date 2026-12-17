@@ -16,7 +16,7 @@ defmodule Still.Correspondence do
     {"Pass for now", "pass"}
   ]
   @place_impression_values Enum.map(@place_impressions, &elem(&1, 1))
-  @packet_fields ~w(title funding_id application_text journal_id piece_ids preparation_notes cover_letter cover_letter_piece_id)
+  @packet_fields ~w(title school_name funding_id application_text journal_id piece_ids preparation_notes cover_letter cover_letter_piece_id)
   @statuses ~w(preparing submitted awaiting declined accepted withdrawn)
   @desk_format "still-correspondence-desk"
   @desk_version 1
@@ -887,6 +887,9 @@ defmodule Still.Correspondence do
   defp journal_for_export(%{funding_id: id, journal_name: name}, _d) when is_binary(id),
     do: {:ok, %{id: id, name: name}}
 
+  defp journal_for_export(%{school_name: school, journal_name: name}, _) when is_binary(school),
+    do: {:ok, %{id: nil, name: name}}
+
   defp journal_for_export(%{journal_id: nil}, _d), do: {:ok, nil}
   defp journal_for_export(p, d), do: read_record(d, p.journal_id, :journal)
 
@@ -1007,10 +1010,22 @@ defmodule Still.Correspondence do
   defp optional_destination(_d, nil), do: {:ok, nil}
   defp optional_destination(d, id), do: read_record(d, id, :journal)
 
+  defp require_packet_destination(%{school_name: ""}),
+    do: {:error, "Enter the graduate school name before sending this packet."}
+
   defp require_packet_destination(nil),
     do: {:error, "Choose a destination before sending this packet."}
 
   defp require_packet_destination(destination), do: maybe_active_destination(destination)
+
+  defp packet_destination(_, _, %{school_name: name}) when is_binary(name),
+    do:
+      {:ok,
+       %{
+         name: if(name == "", do: "Graduate school", else: name),
+         inactive: false,
+         school_name: name
+       }}
 
   defp packet_destination(location, _d, %{funding_id: id}) when is_binary(id) do
     with {:ok, opportunity} <- Still.Correspondence.Funding.get(location, id) do
@@ -1071,7 +1086,8 @@ defmodule Still.Correspondence do
          {:ok, title} <- optional(v["title"], "Packet title"),
          {:ok, journal_id} <- optional_uuid(v["journal_id"], "Choose a journal."),
          {:ok, funding_id} <- optional_uuid(v["funding_id"], "Choose a funding opportunity."),
-         :ok <- one_packet_destination(journal_id, funding_id),
+         {:ok, school_name} <- school_name(v["school_name"]),
+         :ok <- one_packet_destination(journal_id, funding_id, school_name),
          {:ok, ids} <- packet_piece_selection(v["piece_ids"], funding_id),
          {:ok, application_text} <- optional(v["application_text"], "Application materials"),
          {:ok, notes} <- optional(v["preparation_notes"], "Preparation notes"),
@@ -1086,6 +1102,7 @@ defmodule Still.Correspondence do
            title: title,
            journal_id: journal_id,
            funding_id: funding_id,
+           school_name: school_name,
            application_text: if(funding_id, do: application_text),
            piece_ids: ids,
            preparation_notes: notes,
@@ -1097,11 +1114,24 @@ defmodule Still.Correspondence do
     end
   end
 
-  defp one_packet_destination(journal_id, funding_id)
-       when is_binary(journal_id) and is_binary(funding_id),
-       do: {:error, "Choose one destination for this packet."}
+  # nil means another destination type, "" is an unnamed school draft.
+  defp school_name(nil), do: {:ok, nil}
 
-  defp one_packet_destination(_, _), do: :ok
+  defp school_name(name) when is_binary(name) do
+    name = String.trim(name)
+
+    if String.length(name) <= 200 and not String.contains?(name, ["\n", "\r"]),
+      do: {:ok, name},
+      else: {:error, "Use a school name of up to 200 characters on one line."}
+  end
+
+  defp school_name(_), do: {:error, "Invalid school name."}
+
+  defp one_packet_destination(journal, funding, school) do
+    if Enum.count([journal, funding, school], &is_binary/1) > 1,
+      do: {:error, "Choose one destination for this packet."},
+      else: :ok
+  end
 
   defp optional_uuid(nil, _), do: {:ok, nil}
   defp optional_uuid("", _), do: {:ok, nil}
@@ -1571,6 +1601,7 @@ defmodule Still.Correspondence do
     r =
       r
       |> Map.put_new("funding_id", nil)
+      |> Map.put_new("school_name", nil)
       |> Map.put_new("application_text", nil)
       |> Map.put_new("cover_letter_piece_id", nil)
       |> Map.put_new("cover_letter_piece_token", nil)
@@ -1588,7 +1619,8 @@ defmodule Still.Correspondence do
         Enum.all?(ids, &uuid_value?/1) and length(ids) == length(Enum.uniq(ids)) and
         (is_nil(r["journal_id"]) or uuid_value?(r["journal_id"])) and
         (is_nil(r["funding_id"]) or uuid_value?(r["funding_id"])) and
-        one_packet_destination(r["journal_id"], r["funding_id"]) == :ok and
+        school_name(r["school_name"]) == {:ok, r["school_name"]} and
+        one_packet_destination(r["journal_id"], r["funding_id"], r["school_name"]) == :ok and
         r["status"] in @statuses and
         is_list(r["events"]) and Enum.all?(r["events"], &valid_event?(&1, ids)) and
         valid_event_times?(r["events"]) and
@@ -1611,7 +1643,8 @@ defmodule Still.Correspondence do
 
     sent =
       r["status"] != "preparing" and
-        (uuid_value?(r["journal_id"]) or uuid_value?(r["funding_id"])) and
+        (uuid_value?(r["journal_id"]) or uuid_value?(r["funding_id"]) or
+           (r["school_name"] not in [nil, ""] and r["school_name"] == r["journal_name"])) and
         uuid_value?(r["snapshot_ref"]) and
         is_binary(r["snapshot_digest"]) and is_binary(r["journal_name"]) and
         String.trim(r["journal_name"]) != ""
@@ -1772,6 +1805,7 @@ defmodule Still.Correspondence do
         :title,
         :journal_id,
         :funding_id,
+        :school_name,
         :application_text,
         :piece_ids,
         :preparation_notes,

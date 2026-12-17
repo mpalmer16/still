@@ -2032,11 +2032,17 @@ defmodule StillWeb.CorrespondenceLive do
   defp decode_packet_destination(%{"journal_id" => destination} = attrs) do
     selected =
       case destination do
-        "funding:" <> id -> %{"funding_id" => id, "journal_id" => ""}
-        id -> %{"funding_id" => "", "journal_id" => id}
+        "school" ->
+          %{"school_name" => attrs["school_name"] || "", "funding_id" => "", "journal_id" => ""}
+
+        "funding:" <> id ->
+          %{"funding_id" => id, "journal_id" => ""}
+
+        id ->
+          %{"funding_id" => "", "journal_id" => id}
       end
 
-    Map.merge(attrs, selected)
+    Map.merge(attrs, Map.put_new(selected, "school_name", nil))
   end
 
   defp decode_packet_destination(attrs), do: attrs
@@ -2047,6 +2053,7 @@ defmodule StillWeb.CorrespondenceLive do
     for key <- [
           :title,
           :journal_id,
+          :school_name,
           :funding_id,
           :application_text,
           :piece_ids,
@@ -2064,6 +2071,7 @@ defmodule StillWeb.CorrespondenceLive do
       Map.take(form, [
         :title,
         :journal_id,
+        :school_name,
         :funding_id,
         :application_text,
         :piece_ids,
@@ -2169,6 +2177,7 @@ defmodule StillWeb.CorrespondenceLive do
     do: %{
       title: "Untitled packet",
       journal_id: "",
+      school_name: nil,
       funding_id: "",
       application_text: "",
       piece_ids: [],
@@ -2721,6 +2730,9 @@ defmodule StillWeb.CorrespondenceLive do
                   <option value="">
                     Choose later
                   </option>
+                  <option value="school" selected={is_binary(@form[:school_name])}>
+                    Graduate school
+                  </option>
                   <optgroup label="Journals">
                     <option
                       :for={journal <- @overview.journals}
@@ -2744,6 +2756,15 @@ defmodule StillWeb.CorrespondenceLive do
                     </option>
                   </optgroup>
                 </select>
+              </label>
+              <label :if={is_binary(@form[:school_name])}>
+                School or program
+                <input
+                  name="packet[school_name]"
+                  value={@form[:school_name]}
+                  maxlength="200"
+                  placeholder="You can name it later"
+                />
               </label>
               <p :if={@journal} class="corr-guideline">
                 <b>{policy_label(@journal.simultaneous_policy)}</b><br />{value(
@@ -2853,7 +2874,9 @@ defmodule StillWeb.CorrespondenceLive do
               <p :if={@journal && !valid_web_url?(@journal.submission_url)}>
                 No submission URL is saved for this place.
               </p>
-              <p :if={!@journal && !@packet.funding_id}>The saved journal details are unavailable.</p>
+              <p :if={!@journal && !@packet.funding_id && !@packet.school_name}>
+                The saved journal details are unavailable.
+              </p>
             </div>
             <div :if={@packet && @packet.status != "preparing"} class="corr-readonly-packet">
               <span class="corr-kicker">COVER LETTER AS SENT</span><pre>{value(@packet, :cover_letter, "No cover letter recorded.")}</pre>
@@ -3042,21 +3065,22 @@ defmodule StillWeb.CorrespondenceLive do
   defp response_piece_ids(%{piece_ids: ids}), do: ids
 
   defp packet_unsaved?(form, packet) do
-    Enum.any?(
-      [
-        :title,
-        :journal_id,
-        :funding_id,
-        :application_text,
-        :piece_ids,
-        :preparation_notes,
-        :cover_letter,
-        :cover_letter_piece_id
-      ],
-      fn key ->
-        (Map.get(form, key) || "") != (Map.get(packet, key) || "")
-      end
-    )
+    form[:school_name] != packet[:school_name] or
+      Enum.any?(
+        [
+          :title,
+          :journal_id,
+          :funding_id,
+          :application_text,
+          :piece_ids,
+          :preparation_notes,
+          :cover_letter,
+          :cover_letter_piece_id
+        ],
+        fn key ->
+          (Map.get(form, key) || "") != (Map.get(packet, key) || "")
+        end
+      )
   end
 
   defp packet_review_needed?(%{status: "preparing"} = packet, pieces, letter) do

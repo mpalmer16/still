@@ -27,6 +27,36 @@ defmodule Still.CorrespondenceTest do
     %{root: root, collection: collection, location: Storage.collection_location()}
   end
 
+  test "graduate school drafts can be named later and keep the submitted school", %{
+    location: location
+  } do
+    {:ok, piece} = save_piece("Sample", "Poetry sample")
+    attrs = Map.put(packet_attrs(nil, [piece.id]), :school_name, "")
+    assert {:ok, draft} = Correspondence.save_packet(location, attrs)
+    assert draft.school_name == ""
+
+    assert {:error, message} =
+             Correspondence.submit(location, draft.id, draft.token, "2026-10-23")
+
+    assert message =~ "school name"
+
+    assert {:ok, named} =
+             Correspondence.save_packet(
+               location,
+               %{attrs | school_name: "  Prairie MFA "},
+               draft.id,
+               draft.token
+             )
+
+    assert {:ok, sent} = Correspondence.submit(location, named.id, named.token, "2026-10-23")
+    assert {:ok, reopened} = Correspondence.packet(location, sent.id)
+    assert reopened.snapshot.journal_name == "Prairie MFA"
+    assert reopened.school_name == "Prairie MFA"
+
+    assert {:error, _} =
+             Correspondence.save_packet(location, %{attrs | journal_id: Ecto.UUID.generate()})
+  end
+
   test "preparation detects changed writing and sent snapshot stays exact through edit and acceptance",
        %{location: location} do
     {:ok, first} =

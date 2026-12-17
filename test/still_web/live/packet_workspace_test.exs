@@ -25,6 +25,25 @@ defmodule StillWeb.PacketWorkspaceTest do
     %{location: location, one: one, two: two}
   end
 
+  test "name a school after saving the draft", %{conn: conn, location: loc, one: one} do
+    {:ok, view, _} = live(conn, "/correspondence/packets/new")
+    render_click(view, "toggle_piece", %{"id" => one.id})
+    render_change(form(view, "#packet-form", %{"packet" => %{"journal_id" => "school"}}))
+    assert has_element?(view, "input[name='packet[school_name]']")
+
+    render_submit(
+      form(view, "#packet-form", %{
+        "packet" => %{"title" => "Writing sample", "journal_id" => "school"}
+      })
+    )
+
+    {:ok, %{packets: [packet]}} = Correspondence.overview(loc)
+    assert packet.school_name == ""
+    {:ok, reopened, _} = live(conn, "/correspondence/packets/#{packet.id}")
+    render_submit(form(reopened, "#packet-form", %{"packet" => %{"school_name" => "Lake MFA"}}))
+    assert {:ok, %{school_name: "Lake MFA"}} = Correspondence.packet(loc, packet.id)
+  end
+
   test "a destination-free packet keeps its order, edits original files, and returns to the packet",
        %{conn: conn, location: loc, one: one, two: two} do
     {:ok, view, _} = live(conn, "/correspondence/packets/new")
