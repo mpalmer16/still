@@ -475,6 +475,17 @@ defmodule Still.Writing.Gravity do
     do: where(query, [e], is_nil(e.file_id))
 
   defp available_entries(query, scope) do
+    scratch =
+      Repo.get_by(Still.LocalRecord, scope: scope, kind: "scratch", record_key: "notebook")
+
+    query =
+      if scratch && scratch.data["notebook_id"] do
+        id = scratch.data["notebook_id"]
+        where(query, [e], is_nil(e.notebook_id) or e.notebook_id != ^id)
+      else
+        query
+      end
+
     where(
       query,
       [e],

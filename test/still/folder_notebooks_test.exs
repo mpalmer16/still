@@ -25,6 +25,17 @@ defmodule Still.FolderNotebooksTest do
     %{folder: folder, location: Storage.collection_location()}
   end
 
+  test "Scratch stays searchable but never supplies echoes", %{location: location} do
+    words = "Chrysanthemum lanterns trembling beneath indigo waterfalls"
+    {:ok, scratch} = Files.save_to_scratch(location, Files.new(location), %{body: words})
+    assert [%{entry: entry}] = Still.Writing.find_entry_window(query: "Chrysanthemum")
+    assert entry.id == scratch.entry_id
+    assert Still.Writing.Gravity.field(words, reading: true) == []
+    {:ok, regular} = Files.save(location, Files.new(location), %{body: words})
+    assert [%{entry: echo}] = Still.Writing.Gravity.field(words, reading: true)
+    assert echo.id == regular.entry_id
+  end
+
   test "discovers ordinary directories, skips sections under a notebook, and keeps numbered order",
        %{folder: root, location: location} do
     File.mkdir_p!(Path.join(root, "Year/Notebook 1/Jan - Mar"))
