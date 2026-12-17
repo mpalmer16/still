@@ -290,6 +290,7 @@ defmodule StillWeb.NotebookReadingLive do
         >Notebook index</button>
         <StillWeb.NotebookIndex.sidebar
           notebook={@notebook}
+          marks_change={{assigns[:set_aside_change], assigns[:tag_change]}}
           entry_id={@entry.id}
           context={@reading_context}
           patch

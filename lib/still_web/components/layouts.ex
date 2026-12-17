@@ -155,6 +155,7 @@ defmodule StillWeb.Layouts do
             >Close</button>
           </header>
           {render_slot(@writing_menu)}
+          <h3 class="section-whisper menu-appearance">Appearance</h3>
           <.room_tools {assigns} />
         </.focus_wrap>
       <% else %>

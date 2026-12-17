@@ -9,7 +9,17 @@ defmodule StillWeb.NotebookIndex do
   attr(:context, :map, default: %{})
   attr(:patch, :boolean, default: false)
 
+  attr(:marks_change, :any, default: nil)
+
   def sidebar(assigns) do
+    entries = Enum.flat_map(assigns.notebook.sections, & &1.entries)
+
+    assigns =
+      assign(assigns,
+        tags: Writing.Tags.by_entry(entries),
+        aside: MapSet.new(Writing.SetAside.keep_only(entries), & &1.id)
+      )
+
     ~H"""
     <aside
       id="notebook-sidebar"
@@ -26,7 +36,24 @@ defmodule StillWeb.NotebookIndex do
       >
         <h3 :if={length(@notebook.sections) > 1}>{section.label}</h3>
         <ol>
-          <li :for={item <- section.entries} id={"reader-list-#{item.id}"}>
+          <li
+            :for={item <- section.entries}
+            id={"reader-list-#{item.id}"}
+            data-mark={
+              cond do
+                MapSet.member?(@aside, item.id) -> "aside"
+                @tags[item.id] -> "tag"
+                true -> nil
+              end
+            }
+            title={
+              Enum.join(
+                if(MapSet.member?(@aside, item.id), do: ["Set aside"], else: []) ++
+                  Map.get(@tags, item.id, []),
+                " · "
+              )
+            }
+          >
             <%= if @patch do %>
               <.link
                 patch={reader_path(item, @notebook, @context)}

@@ -25,6 +25,25 @@ defmodule Still.Writing.Tags do
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
+  def by_entry(entries) do
+    keys = Map.new(entries, &{identity(&1), &1.id})
+    scopes = Map.keys(keys) |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+
+    Repo.all(
+      from r in LocalRecord,
+        where: r.kind == @kind and r.scope in ^scopes,
+        select: {r.scope, r.data}
+    )
+    |> Enum.flat_map(fn {scope, data} ->
+      case keys[{scope, data["piece"]}] do
+        nil -> []
+        id -> [{id, data["name"]}]
+      end
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Map.new(fn {id, names} -> {id, Enum.sort_by(names, &fold/1)} end)
+  end
+
   def for_entry(entry) do
     {scope, key} = identity(entry)
     rows([scope]) |> Enum.filter(&(&1["piece"] == key)) |> names_from()

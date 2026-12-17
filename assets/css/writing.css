@@ -347,3 +347,46 @@
 }
 .piece-tags > button, .tag-filter select { cursor: pointer; }
 .tag-filter { margin-inline-start: 16px; }
+
+/* Reader marks sit below the page, separate from its text. */
+.writing-frame :is(.reading-foot, .file-reading-actions),
+.writing-frame #notebook-content .reading-foot {
+  align-items: baseline;
+  gap: 6px 20px;
+  margin-top: 24px;
+  padding-block: 14px;
+}
+.writing-frame .piece-tags { order: -1; flex: 1 0 100%; min-width: 0; }
+.writing-frame .reading-foot > .reading-packet-status { order: 2; flex-basis: 100%; }
+.writing-frame #set-aside-piece[aria-pressed=true],
+.writing-frame #keep-for-correspondence[aria-pressed=true] { color: var(--warm); }
+.writing-frame .entry-row { padding-block: 15px; }
+.writing-frame .entry-excerpt { line-height: 1.42; margin-top: 4px; }
+.result-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--warm); font-size: 13px; margin-top: 9px; }
+.result-marks:empty { display: none; }
+.result-tag, .current-book { background: var(--writing-accent-fill); color: var(--warm); padding: 3px 9px; border-radius: 12px; overflow-wrap: anywhere; }
+.current-book { font: 13px/1.5 system-ui; margin-left: 8px; }
+.writing-frame .archive-foot { justify-content: space-between; }
+.writing-frame .notebook-name { box-shadow: inset 4px 0 var(--spine, var(--warm)); }
+.notebook-names li:nth-child(3n + 2) { --spine: color-mix(in srgb, var(--warm) 45%, #95bca6); }
+.notebook-names li:nth-child(3n) { --spine: color-mix(in srgb, var(--warm) 45%, #c4a9ce); }
+.writing-frame .notebook-reader-section h3 {
+  position: sticky; top: 0; z-index: 1; margin-inline: 0; padding: 10px 8px;
+  background: var(--night); border-bottom: 1px solid var(--writing-line);
+  color: var(--warm); font: 500 13px/1.4 system-ui;
+}
+.notebook-reader-section li[data-mark] a::after {
+  content: ""; flex: 0 0 6px; height: 6px; margin-left: auto; align-self: center;
+  border: 1px solid var(--warm); border-radius: 50%;
+}
+.notebook-reader-section li[data-mark=aside] a::after { background: var(--warm); }
+.writing-frame .notebook-reader-section a[aria-current=page] { box-shadow: inset 3px 0 var(--warm); color: var(--ink); }
+.save-destination { overflow-wrap: anywhere; font-size: 13px; color: var(--soft); }
+#file-save-status[data-dirty=true], .writing-frame #save-file { color: var(--warm); }
+.menu-appearance { margin-top: 24px; }
+.menu-appearance + .writing-menu-room-controls { margin-top: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .writing-frame :is(.notebook-reader-section a, .notebook-name, .quiet-link, .piece-tags button) { transition: background-color .16s, color .16s, box-shadow .16s; }
+  .piece-tags > button, .reading-packet-status[open] ul, .writing-menu { animation: still-reveal .16s ease-out; }
+  @keyframes still-reveal { from { opacity: .25; } }
+}

@@ -151,19 +151,28 @@ defmodule Still.Writing.Search do
   defp result(entry, version, query, query_terms) do
     words = version || entry
     passage = passage_words(words, query_terms)
+    title = result_title(entry, version)
 
     %{
       id: if(version, do: "version-#{version.id}", else: "current-#{entry.id}"),
       entry: entry,
       version: version,
-      title: result_title(entry, version),
+      title: title,
       excerpt:
         if(query == "" && is_nil(words.title) && is_nil(entry.file_id),
           do: continuation(words.body),
-          else: passage.excerpt
+          else: preview(passage.excerpt, title)
         ),
       line: passage.line
     }
+  end
+
+  # Trim redundant opening lines in previews only. Passage anchors stay in the original text.
+  defp preview(excerpt, title) do
+    excerpt
+    |> String.split("\n")
+    |> Enum.drop_while(&(String.trim(&1) in ["", String.trim(title || "")]))
+    |> Enum.join("\n")
   end
 
   defp result_title(entry, nil) when not is_nil(entry.file_id), do: Still.Writing.opening(entry)

@@ -343,7 +343,8 @@ defmodule StillWeb.NotebookLive do
                   patch={~p"/notebooks?notebook=#{notebook.key}"}
                   class="notebook-name"
                 >
-                  <span>{notebook.label}</span>
+                  <span>{notebook.label}
+                  <small :if={Map.get(notebook, :current)} class="current-book">Current</small></span>
                   <span class="notebook-count">{notebook.count} {if notebook.count == 1,
                     do: "List",
                     else: "Lists"}</span>

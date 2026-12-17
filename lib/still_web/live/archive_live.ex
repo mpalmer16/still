@@ -46,6 +46,21 @@ defmodule StillWeb.ArchiveLive do
 
     shown = Enum.take(results, shown_count)
     selected_at = params["at"]
+    entries = Enum.map(shown, & &1.entry)
+    tags = Writing.Tags.by_entry(entries)
+    aside = Writing.SetAside.keep_only(entries) |> MapSet.new(& &1.id)
+    focused = Still.Correspondence.writing_status(Still.Storage.collection_location()).focused
+
+    shown =
+      Enum.map(shown, fn result ->
+        entry = result.entry
+
+        Map.merge(result, %{
+          tags: Map.get(tags, entry.id, []),
+          aside: MapSet.member?(aside, entry.id),
+          focused: focused[entry.file_id] == true
+        })
+      end)
 
     {:noreply,
      socket
@@ -225,7 +240,6 @@ defmodule StillWeb.ArchiveLive do
             aria-current={if @written, do: "page"}
             class="quiet-link"
           >Saved writing</.link>
-          <.link id="storage-settings" navigate={~p"/storage"} class="quiet-link">Storage &amp; Backups</.link>
         </nav>
         <.form
           for={@form}
@@ -331,10 +345,18 @@ defmodule StillWeb.ArchiveLive do
                 text={result.excerpt}
                 query={@query}
               /></span>
+              <span
+                :if={!result.version && (result.tags != [] || result.aside || result.focused)}
+                class="result-marks"
+              >
+                <span :if={result.aside && !@set_aside}>Set aside</span>
+                <span :if={result.focused}>Correspondence</span>
+                <span :for={tag <- result.tags} class="result-tag">{tag}</span>
+              </span>
             </.link>
             <button
               :if={
-                @set_aside && !result.version &&
+                @set_aside && !result.focused && !result.version &&
                   (result.entry.file_id || result.entry.origin == "before")
               }
               type="button"
@@ -350,6 +372,7 @@ defmodule StillWeb.ArchiveLive do
         </div>
         <p :if={@empty? && !@collection_problem} class="archive-empty">
           {cond do
+            @tag != "" -> "No matches for this tag. Try All tags."
             @query != "" -> "Nothing with those words yet."
             @set_aside -> "Pieces you set aside will appear here."
             @written -> "Your writing will be here when you begin."
@@ -363,7 +386,12 @@ defmodule StillWeb.ArchiveLive do
           phx-click="more"
           class="more-link"
         >Keep looking</button>
-        <div class="archive-foot"><.link navigate={~p"/"} class="quiet-link">Write now</.link></div>
+        <div class="archive-foot">
+          <.link id="storage-settings" navigate={~p"/storage"} class="quiet-link">Storage &amp; Backups</.link><.link
+            navigate={~p"/"}
+            class="quiet-link"
+          >Write now</.link>
+        </div>
       </div>
     </Layouts.app>
     """

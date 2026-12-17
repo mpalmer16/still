@@ -146,6 +146,7 @@ defmodule StillWeb.WritingLive do
              placement_preview: nil,
              unplaced_requested?: is_nil(piece.token) && Map.get(piece, :unplaced, false),
              resume_active: resume?,
+             entry: if(!editing && piece.entry_id, do: Writing.get_entry(piece.entry_id)),
              reading_echo: reading_echo,
              echo_attention: if(same_editor?, do: socket.assigns.echo_attention),
              listening_line: nil,
@@ -891,7 +892,7 @@ defmodule StillWeb.WritingLive do
     notebook = if entry, do: Writing.notebook(Writing.geography(entry).key)
 
     if notebook && Enum.any?(notebook.entries, &(&1.id == id)) do
-      params = Map.take(params, ~w(from notebook q earlier shown at written aside))
+      params = Map.take(params, ~w(from notebook q earlier shown at written aside tag))
 
       params =
         if params["from"] in ["find", "notebook"],
@@ -1194,7 +1195,7 @@ defmodule StillWeb.WritingLive do
          {:ok, _} <- Ecto.UUID.cast(id) do
       params =
         URI.decode_query(uri.query || "")
-        |> Map.take(~w(from notebook q earlier shown at written aside))
+        |> Map.take(~w(from notebook q earlier shown at written aside tag))
 
       query = URI.encode_query(params)
       uri.path <> if(query == "", do: "", else: "?" <> query)
@@ -1438,12 +1439,22 @@ defmodule StillWeb.WritingLive do
             body_selector="#file-writing-body"
             reference_sources={reference_sources(@linked_segments)}
           />
-          <span id="file-save-status" role="status" class="save-message">{cond do
+          <span
+            id="file-save-status"
+            role="status"
+            class="save-message"
+            data-dirty={to_string(@dirty == true)}
+          >{cond do
             @notice -> @notice
             @dirty -> "Local draft · Save keeps these changes"
             @piece.token -> "Saved on this Mac"
             true -> "Local draft · not saved as a file"
           end}</span>
+          <span :if={@piece.token || @draft.notebook_id not in [nil, ""]} class="save-destination">
+            {if @piece.token,
+              do: Map.get(@piece, :relative_path),
+              else: notebook_label(@draft.notebook_id, @notebooks)}
+          </span>
           <div class="footer-actions">
             <.link :if={@reference_return} navigate={@reference_return} class="quiet-link">Back to surrounding writing</.link>
             <.link
@@ -1503,6 +1514,7 @@ defmodule StillWeb.WritingLive do
           </div>
         </footer>
         <section class="writing-file-actions" aria-label="File name and exports">
+          <h3 class="section-whisper">File &amp; collection</h3>
           <p :if={@piece.token && Map.get(@piece, :unplaced, false)} class="file-note">
             {notebook_label(@draft.notebook_id, @notebooks)} · Unplaced · Not yet numbered
           </p>
@@ -2145,6 +2157,12 @@ defmodule StillWeb.WritingLive do
           placements={@packet_placements}
         />
         <div class="file-reading-actions">
+          <.set_aside_mark
+            :if={assigns[:entry]}
+            entry={assigns[:entry]}
+            change={assigns[:set_aside_change]}
+            tag_change={assigns[:tag_change]}
+          />
           <button
             :if={@location.available && Still.Correspondence.ReaderPackets.supported?(@piece)}
             id="add-to-packet-bottom"
